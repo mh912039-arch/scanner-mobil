@@ -253,7 +253,7 @@ class _LiveSensorChartState extends State<LiveSensorChart> {
           show: true,
           drawVerticalLine: false,
           horizontalInterval: (maxY - minY) / 4,
-          getDrawingHorizontalGridLine: (_) => const FlLine(
+          getDrawingHorizontalLine: (_) => const FlLine(
             color: Color(0xFF1E293B),
             strokeWidth: 1,
           ),
