@@ -123,14 +123,6 @@ class BluetoothObdTransport extends BaseObdTransport {
           .timeout(config.timeout);
 
       final input = connection.input;
-      if (input == null) {
-        await connection.close();
-        updateState(ObdConnectionState.error);
-        throw const ObdConnectionException(
-          'Stream input SPP tidak tersedia pada perangkat Bluetooth ini.',
-        );
-      }
-
       _connection = connection;
       _inputSub = input.listen(
         (Uint8List bytes) {

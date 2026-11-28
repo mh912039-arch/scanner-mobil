@@ -33,6 +33,7 @@ jobs:
           if [ ! -f android/settings.gradle ] && [ ! -f android/settings.gradle.kts ]; then
             flutter create --platforms=android --project-name scanner_mobil .
             git checkout -- pubspec.yaml analysis_options.yaml lib/ android/app/src/main/AndroidManifest.xml test/
+            git clean -fd lib/ test/
           fi
 
       - name: Install dependencies

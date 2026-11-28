@@ -24,7 +24,7 @@ class ObdNotConnectedException extends ObdException {
 
 /// Terjadi ketika perintah AT/PID melewati batas waktu tunggu prompt '>'.
 class ObdCommandTimeoutException extends ObdException {
-  const ObdCommandTimeoutException(
+  ObdCommandTimeoutException(
     this.command,
     this.timeout,
   ) : super(
