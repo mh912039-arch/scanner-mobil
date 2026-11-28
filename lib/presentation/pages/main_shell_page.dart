@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../providers/obd_providers.dart';
 import 'dashboard_page.dart';
 import 'debug_terminal_page.dart';
 import 'dtc_diagnostics_page.dart';
@@ -62,6 +63,10 @@ class _MainShellPageState extends ConsumerState<MainShellPage> {
 
   @override
   Widget build(BuildContext context) {
+    final isDemoActive = ref.watch(
+      obdTerminalProvider.select((s) => s.isDemoModeActive),
+    );
+
     final pages = [
       DashboardPage(
         onGoToConnectionTab: () => setState(() => _currentIndex = 3),
@@ -72,9 +77,62 @@ class _MainShellPageState extends ConsumerState<MainShellPage> {
     ];
 
     return Scaffold(
-      body: IndexedStack(
-        index: _currentIndex,
-        children: pages,
+      body: Column(
+        children: [
+          if (isDemoActive)
+            Material(
+              color: const Color(0xFF78350F),
+              child: SafeArea(
+                bottom: false,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 6,
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(
+                        Icons.science_outlined,
+                        size: 16,
+                        color: Color(0xFFFDE68A),
+                      ),
+                      const SizedBox(width: 8),
+                      const Expanded(
+                        child: Text(
+                          'MODE SIMULASI / DEMO AKTIF — Data sensor & DTC bukan dari mobil asli',
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w600,
+                            color: Color(0xFFFDE68A),
+                          ),
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: () =>
+                            ref.read(obdTerminalProvider.notifier).disconnect(),
+                        style: TextButton.styleFrom(
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                          minimumSize: Size.zero,
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        ),
+                        child: const Text(
+                          'Keluar Demo',
+                          style: TextStyle(fontSize: 11.5),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          Expanded(
+            child: IndexedStack(
+              index: _currentIndex,
+              children: pages,
+            ),
+          ),
+        ],
       ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _currentIndex,

@@ -12,6 +12,7 @@ class ConnectionStatusBanner extends StatelessWidget {
     required this.permissionPermanentlyDenied,
     required this.onReconnect,
     required this.onOpenSettings,
+    this.isDemoMode = false,
   });
 
   final ObdConnectionState connectionState;
@@ -20,10 +21,19 @@ class ConnectionStatusBanner extends StatelessWidget {
   final bool permissionPermanentlyDenied;
   final VoidCallback onReconnect;
   final VoidCallback onOpenSettings;
+  final bool isDemoMode;
 
   @override
   Widget build(BuildContext context) {
-    final statusStyle = _resolveStyle(connectionState);
+    final showDemoStyling = isDemoMode && connectionState.isActiveConnection;
+    final statusStyle = showDemoStyling
+        ? const _StatusVisual(
+            icon: Icons.science_outlined,
+            accentColor: Color(0xFFFBBF24),
+            backgroundColor: Color(0xFF2D1E07),
+            borderColor: Color(0xFFD97706),
+          )
+        : _resolveStyle(connectionState);
 
     return Container(
       width: double.infinity,
@@ -42,7 +52,9 @@ class ConnectionStatusBanner extends StatelessWidget {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  connectionState.labelId,
+                  showDemoStyling
+                      ? '${connectionState.labelId} (Simulasi)'
+                      : connectionState.labelId,
                   style: TextStyle(
                     color: statusStyle.accentColor,
                     fontWeight: FontWeight.w600,
@@ -50,6 +62,26 @@ class ConnectionStatusBanner extends StatelessWidget {
                   ),
                 ),
               ),
+              if (showDemoStyling)
+                Container(
+                  margin: const EdgeInsets.only(right: 6),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF78350F),
+                    borderRadius: BorderRadius.circular(4),
+                    border: Border.all(color: const Color(0xFFF59E0B)),
+                  ),
+                  child: const Text(
+                    'DEMO',
+                    style: TextStyle(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w700,
+                      color: Color(0xFFFDE68A),
+                      letterSpacing: 0.6,
+                    ),
+                  ),
+                ),
               if (connectionState == ObdConnectionState.connecting ||
                   connectionState == ObdConnectionState.initializing)
                 SizedBox(

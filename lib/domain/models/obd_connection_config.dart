@@ -4,6 +4,7 @@ import '../../core/constants/obd_constants.dart';
 enum ObdTransportMode {
   wifi,
   bluetooth,
+  demo,
 }
 
 /// Konfigurasi abstrak untuk membuka koneksi [ObdTransport].
@@ -44,4 +45,11 @@ class BluetoothConnectionConfig extends ObdConnectionConfig {
       (deviceName != null && deviceName!.trim().isNotEmpty)
           ? '$deviceName ($address)'
           : address;
+}
+
+/// Konfigurasi koneksi Mode Simulasi / Demo bawaan tanpa hardware ELM327.
+class DemoConnectionConfig extends ObdConnectionConfig {
+  const DemoConnectionConfig({
+    super.timeout,
+  });
 }

@@ -94,9 +94,13 @@ class LoggingNotifier extends StateNotifier<LoggingState> {
 
     try {
       final terminalState = _ref.read(obdTerminalProvider);
-      final modeLabel = terminalState.mode == ObdTransportMode.wifi
-          ? 'Wi-Fi (${terminalState.wifiHost}:${terminalState.wifiPort})'
-          : 'Bluetooth (${terminalState.selectedDevice?.name ?? 'SPP'})';
+      final modeLabel = switch (terminalState.mode) {
+        ObdTransportMode.wifi =>
+          'Wi-Fi (${terminalState.wifiHost}:${terminalState.wifiPort})',
+        ObdTransportMode.bluetooth =>
+          'Bluetooth (${terminalState.selectedDevice?.name ?? 'SPP'})',
+        ObdTransportMode.demo => 'Mode Demo (Simulasi)',
+      };
 
       final session = await _repository.createSession(
         connectionMode: modeLabel,

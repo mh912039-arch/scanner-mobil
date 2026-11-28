@@ -66,6 +66,7 @@ class _DebugTerminalPageState extends ConsumerState<DebugTerminalPage> {
                 lastError: state.lastError,
                 canReconnect: state.hasSavedConfigForReconnect,
                 permissionPermanentlyDenied: state.permissionPermanentlyDenied,
+                isDemoMode: state.isDemoModeActive,
                 onReconnect: notifier.reconnect,
                 onOpenSettings: notifier.openAppPermissionSettings,
               ),

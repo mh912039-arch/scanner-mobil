@@ -88,13 +88,18 @@ class _ConnectionModePanelState extends State<ConnectionModePanel> {
             segments: const [
               ButtonSegment<ObdTransportMode>(
                 value: ObdTransportMode.wifi,
-                icon: Icon(Icons.wifi, size: 18),
-                label: Text('Wi-Fi (TCP)'),
+                icon: Icon(Icons.wifi, size: 17),
+                label: Text('Wi-Fi'),
               ),
               ButtonSegment<ObdTransportMode>(
                 value: ObdTransportMode.bluetooth,
-                icon: Icon(Icons.bluetooth, size: 18),
-                label: Text('Bluetooth (SPP)'),
+                icon: Icon(Icons.bluetooth, size: 17),
+                label: Text('Bluetooth'),
+              ),
+              ButtonSegment<ObdTransportMode>(
+                value: ObdTransportMode.demo,
+                icon: Icon(Icons.science_outlined, size: 17),
+                label: Text('Demo'),
               ),
             ],
             selected: {widget.mode},
@@ -107,10 +112,11 @@ class _ConnectionModePanelState extends State<ConnectionModePanel> {
                   },
           ),
           const SizedBox(height: 12),
-          if (widget.mode == ObdTransportMode.wifi)
-            _buildWifiFields(isLocked)
-          else
-            _buildBluetoothFields(isLocked),
+          switch (widget.mode) {
+            ObdTransportMode.wifi => _buildWifiFields(isLocked),
+            ObdTransportMode.bluetooth => _buildBluetoothFields(isLocked),
+            ObdTransportMode.demo => _buildDemoInfo(),
+          },
           const SizedBox(height: 12),
           SizedBox(
             height: 44,
@@ -118,7 +124,11 @@ class _ConnectionModePanelState extends State<ConnectionModePanel> {
                 ? FilledButton.icon(
                     onPressed: widget.onDisconnect,
                     icon: const Icon(Icons.link_off, size: 18),
-                    label: const Text('Putuskan Koneksi'),
+                    label: Text(
+                      widget.mode == ObdTransportMode.demo
+                          ? 'Hentikan Mode Demo'
+                          : 'Putuskan Koneksi',
+                    ),
                     style: FilledButton.styleFrom(
                       backgroundColor: const Color(0xFFB91C1C),
                       foregroundColor: Colors.white,
@@ -131,9 +141,57 @@ class _ConnectionModePanelState extends State<ConnectionModePanel> {
                       }
                       widget.onConnect();
                     },
-                    icon: const Icon(Icons.cable, size: 18),
-                    label: const Text('Hubungkan & Inisialisasi ELM327'),
+                    icon: Icon(
+                      widget.mode == ObdTransportMode.demo
+                          ? Icons.play_circle_outline
+                          : Icons.cable,
+                      size: 18,
+                    ),
+                    label: Text(
+                      widget.mode == ObdTransportMode.demo
+                          ? 'Mode Demo (Simulasi)'
+                          : 'Hubungkan & Inisialisasi ELM327',
+                    ),
+                    style: widget.mode == ObdTransportMode.demo
+                        ? FilledButton.styleFrom(
+                            backgroundColor: const Color(0xFFD97706),
+                            foregroundColor: Colors.white,
+                          )
+                        : null,
                   ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildDemoInfo() {
+    return Container(
+      padding: const EdgeInsets.all(11),
+      decoration: BoxDecoration(
+        color: const Color(0xFF2D1E07),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: const Color(0xFFB45309)),
+      ),
+      child: const Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Mode Demo (Simulasi ELM327 v1.5)',
+            style: TextStyle(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w600,
+              color: Color(0xFFFDE68A),
+            ),
+          ),
+          SizedBox(height: 4),
+          Text(
+            'Menguji Dashboard, Terminal AT, Baca/Hapus DTC (P0133 & P0300), dan Logging CSV/JSON tanpa hardware ELM327.',
+            style: TextStyle(
+              fontSize: 11.5,
+              color: Color(0xFFFCD34D),
+              height: 1.35,
+            ),
           ),
         ],
       ),

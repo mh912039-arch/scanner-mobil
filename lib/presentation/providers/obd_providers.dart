@@ -8,6 +8,7 @@ import '../../core/permissions/bluetooth_permission_service.dart';
 import '../../data/repositories/sqlite_dtc_repository.dart';
 import '../../data/repositories/sqlite_logging_repository.dart';
 import '../../data/transport/bluetooth_obd_transport.dart';
+import '../../data/transport/mock_obd_transport.dart';
 import '../../data/transport/wifi_obd_transport.dart';
 import '../../domain/models/obd_connection_config.dart';
 import '../../domain/models/obd_connection_state.dart';
@@ -64,6 +65,9 @@ class ObdTerminalState {
   bool get isReadyForCommands =>
       connectionState == ObdConnectionState.initialized ||
       connectionState == ObdConnectionState.connected;
+
+  bool get isDemoModeActive =>
+      mode == ObdTransportMode.demo && connectionState.isActiveConnection;
 
   ObdTerminalState copyWith({
     ObdTransportMode? mode,
@@ -148,11 +152,18 @@ final bluetoothTransportProvider = Provider<BluetoothObdTransport>((ref) {
   return transport;
 });
 
+final mockTransportProvider = Provider<MockObdTransport>((ref) {
+  final transport = MockObdTransport();
+  ref.onDispose(() => transport.dispose());
+  return transport;
+});
+
 final obdTerminalProvider =
     StateNotifierProvider<ObdTerminalNotifier, ObdTerminalState>((ref) {
   final notifier = ObdTerminalNotifier(
     wifiTransport: ref.watch(wifiTransportProvider),
     bluetoothTransport: ref.watch(bluetoothTransportProvider),
+    mockTransport: ref.watch(mockTransportProvider),
     permissionService: ref.watch(bluetoothPermissionServiceProvider),
     parser: ref.watch(obdParserProvider),
   );
@@ -164,21 +175,24 @@ class ObdTerminalNotifier extends StateNotifier<ObdTerminalState> {
   ObdTerminalNotifier({
     required WifiObdTransport wifiTransport,
     required BluetoothObdTransport bluetoothTransport,
+    required MockObdTransport mockTransport,
     required BluetoothPermissionService permissionService,
     required ObdParser parser,
   })  : _wifiTransport = wifiTransport,
         _bluetoothTransport = bluetoothTransport,
+        _mockTransport = mockTransport,
         _permissionService = permissionService,
         _parser = parser,
         super(const ObdTerminalState()) {
     _appendLog(
       TerminalLogDirection.system,
-      'Sistem siap. Pilih Wi-Fi atau Bluetooth lalu hubungkan ke adaptor ELM327.',
+      'Sistem siap. Pilih Wi-Fi, Bluetooth, atau Mode Demo lalu hubungkan.',
     );
   }
 
   final WifiObdTransport _wifiTransport;
   final BluetoothObdTransport _bluetoothTransport;
+  final MockObdTransport _mockTransport;
   final BluetoothPermissionService _permissionService;
   final ObdParser _parser;
 
@@ -201,9 +215,14 @@ class ObdTerminalNotifier extends StateNotifier<ObdTerminalState> {
       clearLastError: true,
       permissionPermanentlyDenied: false,
     );
+    final modeLabel = switch (mode) {
+      ObdTransportMode.wifi => 'Wi-Fi (TCP Socket)',
+      ObdTransportMode.bluetooth => 'Bluetooth Classic (SPP)',
+      ObdTransportMode.demo => 'Mode Demo (Simulasi ELM327)',
+    };
     _appendLog(
       TerminalLogDirection.system,
-      'Mode koneksi diubah ke ${mode == ObdTransportMode.wifi ? 'Wi-Fi (TCP Socket)' : 'Bluetooth Classic (SPP)'}.',
+      'Mode koneksi diubah ke $modeLabel.',
     );
   }
 
@@ -368,6 +387,9 @@ class ObdTerminalNotifier extends StateNotifier<ObdTerminalState> {
   }
 
   ObdConnectionConfig? _buildConfigFromState() {
+    if (state.mode == ObdTransportMode.demo) {
+      return const DemoConnectionConfig();
+    }
     if (state.mode == ObdTransportMode.wifi) {
       if (state.wifiHost.trim().isEmpty) {
         const msg = 'IP host Wi-Fi tidak boleh kosong.';
@@ -415,9 +437,11 @@ class ObdTerminalNotifier extends StateNotifier<ObdTerminalState> {
       clearProtocolDescription: true,
     );
 
-    final transport = config is WifiConnectionConfig
-        ? _wifiTransport
-        : _bluetoothTransport;
+    final transport = switch (config) {
+      WifiConnectionConfig() => _wifiTransport,
+      BluetoothConnectionConfig() => _bluetoothTransport,
+      DemoConnectionConfig() => _mockTransport,
+    };
 
     _activeTransport = transport;
     final queue = ObdCommandQueue(transport);
@@ -451,6 +475,7 @@ class ObdTerminalNotifier extends StateNotifier<ObdTerminalState> {
     final targetLabel = switch (config) {
       WifiConnectionConfig() => 'Wi-Fi ${config.endpointLabel}',
       BluetoothConnectionConfig() => 'Bluetooth ${config.displayLabel}',
+      DemoConnectionConfig() => 'Simulator ELM327 v1.5 (Mode Demo)',
     };
 
     _appendLog(TerminalLogDirection.system, 'Menghubungkan ke $targetLabel...');

@@ -70,6 +70,7 @@ class DashboardPage extends ConsumerWidget {
               canReconnect: terminalState.hasSavedConfigForReconnect,
               permissionPermanentlyDenied:
                   terminalState.permissionPermanentlyDenied,
+              isDemoMode: terminalState.isDemoModeActive,
               onReconnect: terminalNotifier.reconnect,
               onOpenSettings: terminalNotifier.openAppPermissionSettings,
             ),
