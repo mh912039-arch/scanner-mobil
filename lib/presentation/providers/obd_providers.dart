@@ -357,10 +357,19 @@ class ObdTerminalNotifier extends StateNotifier<ObdTerminalState> {
   }
 
   Future<void> _stopBluetoothDiscovery() async {
+    if (!state.isScanningBluetooth && _discoverySub == null) {
+      return;
+    }
     await _discoverySub?.cancel();
     _discoverySub = null;
-    await _bluetoothTransport.cancelDiscovery();
-    state = state.copyWith(isScanningBluetooth: false);
+    try {
+      await _bluetoothTransport.cancelDiscovery();
+    } catch (_) {
+      // Abaikan jika plugin channel tidak tersedia (mis. saat unit test / non-Android).
+    }
+    if (mounted) {
+      state = state.copyWith(isScanningBluetooth: false);
+    }
   }
 
   Future<void> openAppPermissionSettings() async {
