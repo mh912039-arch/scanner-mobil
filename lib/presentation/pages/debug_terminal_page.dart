@@ -1,0 +1,237 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../core/constants/obd_constants.dart';
+import '../providers/obd_providers.dart';
+import '../widgets/connection_mode_panel.dart';
+import '../widgets/connection_status_banner.dart';
+import '../widgets/terminal_console_view.dart';
+
+/// Halaman Koneksi, Diagnostik Adaptor (`ATI` / `ATSP`), dan Debug Terminal.
+class DebugTerminalPage extends ConsumerStatefulWidget {
+  const DebugTerminalPage({super.key});
+
+  @override
+  ConsumerState<DebugTerminalPage> createState() => _DebugTerminalPageState();
+}
+
+class _DebugTerminalPageState extends ConsumerState<DebugTerminalPage> {
+  final TextEditingController _commandController = TextEditingController();
+
+  @override
+  void dispose() {
+    _commandController.dispose();
+    super.dispose();
+  }
+
+  void _submitCommand() {
+    final cmd = _commandController.text.trim();
+    if (cmd.isEmpty) return;
+    _commandController.clear();
+    ref.read(obdTerminalProvider.notifier).sendManualCommand(cmd);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = ref.watch(obdTerminalProvider);
+    final notifier = ref.read(obdTerminalProvider.notifier);
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Koneksi & Debug Terminal'),
+        actions: [
+          IconButton(
+            tooltip: 'Pengaturan Protokol ECU',
+            onPressed: () => _openProtocolDialog(context, state, notifier),
+            icon: const Icon(Icons.tune),
+          ),
+          if (state.isReadyForCommands)
+            TextButton.icon(
+              onPressed: state.isSendingCommand
+                  ? null
+                  : notifier.runInitSequenceManually,
+              icon: const Icon(Icons.restart_alt, size: 18),
+              label: const Text('Re-Init'),
+            ),
+        ],
+      ),
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              ConnectionStatusBanner(
+                connectionState: state.connectionState,
+                lastError: state.lastError,
+                canReconnect: state.hasSavedConfigForReconnect,
+                permissionPermanentlyDenied: state.permissionPermanentlyDenied,
+                onReconnect: notifier.reconnect,
+                onOpenSettings: notifier.openAppPermissionSettings,
+              ),
+              const SizedBox(height: 10),
+              ConnectionModePanel(
+                mode: state.mode,
+                connectionState: state.connectionState,
+                wifiHost: state.wifiHost,
+                wifiPort: state.wifiPort,
+                bluetoothDevices: state.bluetoothDevices,
+                selectedDevice: state.selectedDevice,
+                isScanningBluetooth: state.isScanningBluetooth,
+                onModeChanged: notifier.setMode,
+                onWifiConfigChanged: (host, port) =>
+                    notifier.updateWifiConfig(host: host, port: port),
+                onSelectBluetoothDevice: notifier.selectBluetoothDevice,
+                onLoadBondedDevices: notifier.loadBondedBluetoothDevices,
+                onToggleDiscovery: notifier.toggleBluetoothDiscovery,
+                onConnect: notifier.connectAndInitialize,
+                onDisconnect: notifier.disconnect,
+              ),
+              if (state.adapterVersion != null) ...[
+                const SizedBox(height: 8),
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: state.isSuspectedCloneV21
+                        ? const Color(0xFF2D1E07)
+                        : const Color(0xFF111827),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(
+                      color: state.isSuspectedCloneV21
+                          ? const Color(0xFFD97706)
+                          : const Color(0xFF1F2937),
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        state.isSuspectedCloneV21
+                            ? Icons.warning_amber_rounded
+                            : Icons.memory,
+                        size: 16,
+                        color: state.isSuspectedCloneV21
+                            ? const Color(0xFFFBBF24)
+                            : const Color(0xFF38BDF8),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Firmware: ${state.adapterVersion} • Protokol: ${state.activeProtocolDescription ?? 'ATSP${state.selectedProtocolCode}'}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 12),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+              const SizedBox(height: 10),
+              SizedBox(
+                height: 36,
+                child: ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  itemCount: ObdConstants.quickDebugCommands.length,
+                  separatorBuilder: (_, __) => const SizedBox(width: 6),
+                  itemBuilder: (context, index) {
+                    final quick = ObdConstants.quickDebugCommands[index];
+                    return ActionChip(
+                      label: Text('${quick.command} · ${quick.label}'),
+                      onPressed: state.isReadyForCommands
+                          ? () => notifier.sendManualCommand(quick.command)
+                          : null,
+                      visualDensity: VisualDensity.compact,
+                    );
+                  },
+                ),
+              ),
+              const SizedBox(height: 10),
+              Expanded(
+                child: TerminalConsoleView(
+                  logs: state.logs,
+                  onClearLogs: notifier.clearLogs,
+                ),
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _commandController,
+                      enabled: state.isReadyForCommands,
+                      textCapitalization: TextCapitalization.characters,
+                      autocorrect: false,
+                      onSubmitted: (_) => _submitCommand(),
+                      decoration: const InputDecoration(
+                        hintText: 'Kirim perintah AT / PID (mis. ATI, ATRV, 010C)',
+                        isDense: true,
+                        border: OutlineInputBorder(),
+                        prefixIcon: Icon(Icons.keyboard_arrow_right),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  SizedBox(
+                    height: 46,
+                    child: FilledButton.icon(
+                      onPressed:
+                          state.isReadyForCommands ? _submitCommand : null,
+                      icon: const Icon(Icons.send, size: 18),
+                      label: const Text('Kirim'),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _openProtocolDialog(
+    BuildContext context,
+    ObdTerminalState state,
+    ObdTerminalNotifier notifier,
+  ) {
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          title: const Text('Pemilihan Protokol ECU'),
+          content: SizedBox(
+            width: double.maxFinite,
+            child: ListView.builder(
+              shrinkWrap: true,
+              itemCount: ObdConstants.supportedProtocols.length,
+              itemBuilder: (_, index) {
+                final option = ObdConstants.supportedProtocols[index];
+                final selected = option.code == state.selectedProtocolCode;
+                return RadioListTile<String>(
+                  dense: true,
+                  value: option.code,
+                  groupValue: state.selectedProtocolCode,
+                  title: Text(option.label),
+                  selected: selected,
+                  onChanged: (value) {
+                    if (value != null) {
+                      notifier.applyProtocol(value);
+                      Navigator.of(dialogContext).pop();
+                    }
+                  },
+                );
+              },
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text('Tutup'),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
