@@ -7,6 +7,9 @@ on:
       - master
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build-apk:
     name: Build Release APK
@@ -36,6 +39,73 @@ jobs:
             git clean -fd lib/ test/
           fi
 
+      - name: Configure fixed release signing keystore
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ]; then
+            echo "ERROR: ANDROID_KEYSTORE_BASE64 secret belum disetel."
+            exit 1
+          fi
+
+          echo "$KEYSTORE_B64" | base64 --decode > android/app/release-keystore.jks
+
+          cat <<EOF > android/key.properties
+          storePassword=$KEYSTORE_PASS
+          keyPassword=$KEY_PASS
+          keyAlias=$KEY_ALIAS
+          storeFile=release-keystore.jks
+          EOF
+
+          python3 - <<'PY'
+          from pathlib import Path
+
+          kts_path = Path("android/app/build.gradle.kts")
+          if not kts_path.exists():
+              raise SystemExit("android/app/build.gradle.kts tidak ditemukan.")
+
+          content = kts_path.read_text(encoding="utf-8")
+
+          header_block = (
+              "import java.util.Properties\n"
+              "import java.io.FileInputStream\n\n"
+              "val keystoreProperties = Properties()\n"
+              "val keystorePropertiesFile = rootProject.file(\"key.properties\")\n"
+              "if (keystorePropertiesFile.exists()) {\n"
+              "    keystoreProperties.load(FileInputStream(keystorePropertiesFile))\n"
+              "}\n\n"
+          )
+
+          assert "plugins {" in content, "plugins block not found"
+          content = content.replace("plugins {", header_block + "plugins {", 1)
+
+          signing_block = (
+              "    signingConfigs {\n"
+              "        create(\"release\") {\n"
+              "            keyAlias = keystoreProperties[\"keyAlias\"] as String?\n"
+              "            keyPassword = keystoreProperties[\"keyPassword\"] as String?\n"
+              "            storeFile = keystoreProperties[\"storeFile\"]?.let { file(it) }\n"
+              "            storePassword = keystoreProperties[\"storePassword\"] as String?\n"
+              "        }\n"
+              "    }\n\n"
+              "    buildTypes {"
+          )
+
+          assert "    buildTypes {" in content, "buildTypes block not found"
+          content = content.replace("    buildTypes {", signing_block, 1)
+
+          debug_signing = "signingConfig = signingConfigs.getByName(\"debug\")"
+          release_signing = "signingConfig = signingConfigs.getByName(\"release\")"
+          assert debug_signing in content, "debug signingConfig line not found"
+          content = content.replace(debug_signing, release_signing, 1)
+
+          kts_path.write_text(content, encoding="utf-8")
+          print("Successfully configured release signing in build.gradle.kts")
+          PY
+
       - name: Install dependencies
         run: flutter pub get
 
@@ -45,8 +115,20 @@ jobs:
       - name: Run unit tests
         run: flutter test
 
+      - name: Compute release version
+        id: version
+        run: |
+          APP_VERSION="2.1.${{ github.run_number }}"
+          BUILD_NUMBER="${{ github.run_number }}"
+          echo "app_version=$APP_VERSION" >> "$GITHUB_OUTPUT"
+          echo "build_number=$BUILD_NUMBER" >> "$GITHUB_OUTPUT"
+          echo "Building version $APP_VERSION+$BUILD_NUMBER"
+
       - name: Build release APK
-        run: flutter build apk --release
+        run: |
+          flutter build apk --release \
+            --build-name="${{ steps.version.outputs.app_version }}" \
+            --build-number="${{ steps.version.outputs.build_number }}"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
@@ -54,3 +136,15 @@ jobs:
           name: scanner-mobil-apk
           path: build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
+
+      - name: Publish GitHub Release for In-App Auto-Updater
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="v${{ steps.version.outputs.app_version }}"
+          APK_RENAMED="build/app/outputs/flutter-apk/scanner-mobil-$TAG.apk"
+          cp build/app/outputs/flutter-apk/app-release.apk "$APK_RENAMED"
+          gh release create "$TAG" \
+            "$APK_RENAMED" \
+            --title "Mobile Car Scanner $TAG" \
+            --generate-notes

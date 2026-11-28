@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../providers/app_update_provider.dart';
 import '../providers/obd_providers.dart';
 import 'dashboard_page.dart';
 import 'debug_terminal_page.dart';
@@ -27,6 +30,9 @@ class _MainShellPageState extends ConsumerState<MainShellPage> {
       if (!_safetyDialogShown && mounted) {
         _safetyDialogShown = true;
         _showDrivingSafetyDialog();
+        unawaited(
+          ref.read(appUpdateProvider.notifier).checkForUpdates(silentOnError: true),
+        );
       }
     });
   }
@@ -67,6 +73,8 @@ class _MainShellPageState extends ConsumerState<MainShellPage> {
     final isDemoActive = ref.watch(
       obdTerminalProvider.select((s) => s.isDemoModeActive),
     );
+    final updateState = ref.watch(appUpdateProvider);
+    final updateNotifier = ref.read(appUpdateProvider.notifier);
 
     final pages = [
       DashboardPage(
@@ -125,6 +133,86 @@ class _MainShellPageState extends ConsumerState<MainShellPage> {
                           style: TextStyle(fontSize: 11.5),
                         ),
                       ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          if (updateState.showUpdateBanner && updateState.availableUpdate != null)
+            Material(
+              color: const Color(0xFF0C4A6E),
+              child: SafeArea(
+                top: !isDemoActive,
+                bottom: false,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 6,
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Row(
+                        children: [
+                          const Icon(
+                            Icons.system_update,
+                            size: 16,
+                            color: Color(0xFF7DD3FC),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              updateState.isDownloading
+                                  ? 'Mengunduh v${updateState.availableUpdate!.latestVersion} (${(updateState.downloadProgress * 100).round()}%)...'
+                                  : 'Update tersedia: v${updateState.availableUpdate!.latestVersion}${updateState.availableUpdate!.formattedSizeMb.isNotEmpty ? ' (${updateState.availableUpdate!.formattedSizeMb})' : ''}',
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: Color(0xFFE0F2FE),
+                              ),
+                            ),
+                          ),
+                          if (!updateState.isDownloading) ...[
+                            TextButton(
+                              onPressed: updateNotifier.downloadAndInstall,
+                              style: TextButton.styleFrom(
+                                foregroundColor: Colors.white,
+                                backgroundColor: const Color(0xFF0284C7),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 4,
+                                ),
+                                minimumSize: Size.zero,
+                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              ),
+                              child: const Text(
+                                'Pasang',
+                                style: TextStyle(fontSize: 11.5),
+                              ),
+                            ),
+                            IconButton(
+                              onPressed: updateNotifier.dismissBanner,
+                              icon: const Icon(
+                                Icons.close,
+                                size: 16,
+                                color: Color(0xFFBAE6FD),
+                              ),
+                              padding: const EdgeInsets.only(left: 4),
+                              constraints: const BoxConstraints(),
+                              visualDensity: VisualDensity.compact,
+                            ),
+                          ],
+                        ],
+                      ),
+                      if (updateState.isDownloading) ...[
+                        const SizedBox(height: 5),
+                        LinearProgressIndicator(
+                          value: updateState.downloadProgress > 0
+                              ? updateState.downloadProgress
+                              : null,
+                          minHeight: 3,
+                        ),
+                      ],
                     ],
                   ),
                 ),

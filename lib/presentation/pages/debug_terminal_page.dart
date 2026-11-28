@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/constants/obd_constants.dart';
+import '../providers/app_update_provider.dart';
 import '../providers/obd_providers.dart';
 import '../widgets/connection_mode_panel.dart';
 import '../widgets/connection_status_banner.dart';
@@ -41,6 +42,11 @@ class _DebugTerminalPageState extends ConsumerState<DebugTerminalPage> {
       appBar: AppBar(
         title: const Text('Koneksi & Terminal'),
         actions: [
+          IconButton(
+            tooltip: 'Cek Update Aplikasi',
+            onPressed: () => _openAppUpdateDialog(context, ref),
+            icon: const Icon(Icons.system_update_outlined),
+          ),
           IconButton(
             tooltip: 'Profil Bengkel',
             onPressed: () => showWorkshopProfileDialog(context, ref),
@@ -243,6 +249,135 @@ class _DebugTerminalPageState extends ConsumerState<DebugTerminalPage> {
               child: const Text('Tutup'),
             ),
           ],
+        );
+      },
+    );
+  }
+
+  void _openAppUpdateDialog(BuildContext context, WidgetRef ref) {
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) {
+        return Consumer(
+          builder: (_, innerRef, __) {
+            final updateState = innerRef.watch(appUpdateProvider);
+            final updateNotifier = innerRef.read(appUpdateProvider.notifier);
+            final info = updateState.availableUpdate;
+
+            return AlertDialog(
+              title: const Row(
+                children: [
+                  Icon(Icons.system_update, color: Color(0xFF38BDF8)),
+                  SizedBox(width: 8),
+                  Text('Pembaruan Aplikasi'),
+                ],
+              ),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    'Versi terpasang: ${updateState.currentVersion.isEmpty ? '-' : 'v${updateState.currentVersion}'}',
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  const SizedBox(height: 8),
+                  if (updateState.isChecking)
+                    const Row(
+                      children: [
+                        SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        ),
+                        SizedBox(width: 10),
+                        Text('Memeriksa rilis terbaru di GitHub...'),
+                      ],
+                    )
+                  else if (info != null) ...[
+                    Text(
+                      'Versi baru tersedia: v${info.latestVersion} ${info.formattedSizeMb.isNotEmpty ? '(${info.formattedSizeMb})' : ''}',
+                      style: const TextStyle(
+                        color: Color(0xFF34D399),
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    if (info.releaseNotes.isNotEmpty) ...[
+                      const SizedBox(height: 6),
+                      Container(
+                        constraints: const BoxConstraints(maxHeight: 120),
+                        padding: const EdgeInsets.all(8),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF0B1120),
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: SingleChildScrollView(
+                          child: Text(
+                            info.releaseNotes,
+                            style: const TextStyle(fontSize: 12),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ] else if (updateState.statusMessage != null)
+                    Text(
+                      updateState.statusMessage!,
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        color: Color(0xFFCBD5E1),
+                      ),
+                    ),
+                  if (updateState.isDownloading) ...[
+                    const SizedBox(height: 10),
+                    LinearProgressIndicator(
+                      value: updateState.downloadProgress > 0
+                          ? updateState.downloadProgress
+                          : null,
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Mengunduh APK... ${(updateState.downloadProgress * 100).round()}%',
+                      style: const TextStyle(fontSize: 12),
+                    ),
+                  ],
+                  if (updateState.errorMessage != null) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      updateState.errorMessage!,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: Color(0xFFF87171),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+              actions: [
+                TextButton(
+                  onPressed: updateState.isDownloading
+                      ? null
+                      : () => Navigator.of(dialogContext).pop(),
+                  child: const Text('Tutup'),
+                ),
+                if (info == null)
+                  FilledButton(
+                    onPressed: updateState.isChecking
+                        ? null
+                        : () => updateNotifier.checkForUpdates(
+                              silentOnError: false,
+                            ),
+                    child: const Text('Cek Sekarang'),
+                  )
+                else
+                  FilledButton.icon(
+                    onPressed: updateState.isDownloading
+                        ? null
+                        : updateNotifier.downloadAndInstall,
+                    icon: const Icon(Icons.download, size: 17),
+                    label: const Text('Unduh & Pasang'),
+                  ),
+              ],
+            );
+          },
         );
       },
     );
