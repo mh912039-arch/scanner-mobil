@@ -6,8 +6,9 @@ import 'dashboard_page.dart';
 import 'debug_terminal_page.dart';
 import 'dtc_diagnostics_page.dart';
 import 'logs_export_page.dart';
+import 'tb_relearn_page.dart';
 
-/// Kerangka navigasi utama aplikasi dengan 4 tab MVP + peringatan keselamatan berkendara.
+/// Kerangka navigasi utama aplikasi dengan 5 tab Pro + peringatan keselamatan berkendara.
 class MainShellPage extends ConsumerStatefulWidget {
   const MainShellPage({super.key});
 
@@ -16,7 +17,7 @@ class MainShellPage extends ConsumerStatefulWidget {
 }
 
 class _MainShellPageState extends ConsumerState<MainShellPage> {
-  int _currentIndex = 3; // Mulai di Terminal/Koneksi agar pengguna langsung hubungkan dongle.
+  int _currentIndex = 4; // Mulai di Terminal/Koneksi agar pengguna langsung hubungkan dongle atau Mode Demo.
   bool _safetyDialogShown = false;
 
   @override
@@ -45,7 +46,7 @@ class _MainShellPageState extends ConsumerState<MainShellPage> {
           ),
           content: const Text(
             'Demi keselamatan di jalan raya:\n\n'
-            '• Jangan mengoperasikan menu diagnosa, membaca kode error, atau menekan Reset ECU saat mobil sedang melaju.\n'
+            '• Jangan mengoperasikan menu diagnosa, TB Relearn, atau menekan Reset ECU saat mobil sedang melaju.\n'
             '• Hentikan kendaraan di tempat aman sebelum menghubungkan adaptor ELM327 atau meninjau layar scanner.\n'
             '• Aplikasi ini 100% berjalan offline dan hanya membaca data standar OBD-II (tidak melakukan remapping ECU).',
             style: TextStyle(height: 1.45),
@@ -69,9 +70,12 @@ class _MainShellPageState extends ConsumerState<MainShellPage> {
 
     final pages = [
       DashboardPage(
-        onGoToConnectionTab: () => setState(() => _currentIndex = 3),
+        onGoToConnectionTab: () => setState(() => _currentIndex = 4),
       ),
       const DtcDiagnosticsPage(),
+      TbRelearnPage(
+        onGoToConnectionTab: () => setState(() => _currentIndex = 4),
+      ),
       const LogsExportPage(),
       const DebugTerminalPage(),
     ];
@@ -147,6 +151,11 @@ class _MainShellPageState extends ConsumerState<MainShellPage> {
             icon: Icon(Icons.car_repair_outlined),
             selectedIcon: Icon(Icons.car_repair),
             label: 'Diagnosa',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.build_circle_outlined),
+            selectedIcon: Icon(Icons.build_circle),
+            label: 'Relearn',
           ),
           NavigationDestination(
             icon: Icon(Icons.history_outlined),
