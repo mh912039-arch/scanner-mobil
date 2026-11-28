@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../domain/models/workshop_models.dart';
+import '../providers/dashboard_provider.dart';
 import '../providers/dtc_provider.dart';
+import '../providers/obd_providers.dart';
 import '../providers/workshop_provider.dart';
 
 /// Dialog/Sheet untuk mengedit Profil Bengkel (tersimpan lokal di SQLite).
@@ -113,41 +115,60 @@ Future<void> showCreateWorkshopReportSheet(
     isScrollControlled: true,
     backgroundColor: const Color(0xFF0F172A),
     builder: (sheetContext) {
-      return Padding(
-        padding: EdgeInsets.only(
-          left: 16,
-          right: 16,
-          top: 16,
-          bottom: MediaQuery.of(sheetContext).viewInsets.bottom + 16,
-        ),
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
+      return Consumer(
+        builder: (_, innerRef, __) {
+          final activeWorkshop = innerRef.watch(workshopProvider).profile;
+
+          return Padding(
+            padding: EdgeInsets.only(
+              left: 16,
+              right: 16,
+              top: 16,
+              bottom: MediaQuery.of(sheetContext).viewInsets.bottom + 16,
+            ),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const Icon(
-                    Icons.picture_as_pdf_outlined,
-                    color: Color(0xFF38BDF8),
-                  ),
-                  const SizedBox(width: 8),
-                  const Expanded(
-                    child: Text(
-                      'Data Kendaraan & Laporan Bengkel',
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w600,
+                  Row(
+                    children: [
+                      const Icon(
+                        Icons.picture_as_pdf_outlined,
+                        color: Color(0xFF38BDF8),
                       ),
-                    ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'Data Kendaraan & Laporan Bengkel',
+                              style: TextStyle(
+                                fontSize: 15.5,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            Text(
+                              'Bengkel: ${activeWorkshop.name}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 11.5,
+                                color: Color(0xFF38BDF8),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      TextButton.icon(
+                        onPressed: () =>
+                            showWorkshopProfileDialog(sheetContext, innerRef),
+                        icon: const Icon(Icons.storefront, size: 16),
+                        label: const Text('Profil'),
+                      ),
+                    ],
                   ),
-                  TextButton.icon(
-                    onPressed: () => showWorkshopProfileDialog(sheetContext, ref),
-                    icon: const Icon(Icons.storefront, size: 16),
-                    label: const Text('Profil'),
-                  ),
-                ],
-              ),
               const SizedBox(height: 10),
               Row(
                 children: [
@@ -231,12 +252,45 @@ Future<void> showCreateWorkshopReportSheet(
                 ),
               ),
               const SizedBox(height: 10),
+              Row(
+                children: [
+                  const Expanded(
+                    child: Text(
+                      'Catatan & Rekomendasi Mekanik',
+                      style: TextStyle(fontSize: 12, color: Color(0xFF94A3B8)),
+                    ),
+                  ),
+                  TextButton.icon(
+                    onPressed: () {
+                      final advisor = innerRef.read(seniorMechanicAdvisorProvider);
+                      final snap = innerRef.read(dashboardProvider).snapshot;
+                      final advice = advisor.analyze(
+                        storedDtcs: dtcState.storedEntries,
+                        pendingDtcs: dtcState.pendingEntries,
+                        permanentDtcs: dtcState.permanentEntries,
+                        freezeFrame: dtcState.freezeFrame,
+                        imReadiness: dtcState.imReadiness,
+                        liveSnapshot: snap,
+                      );
+                      notesCtrl.text = advice.toMechanicNotesText();
+                    },
+                    icon: const Icon(Icons.engineering, size: 15),
+                    label: const Text(
+                      'Isi Saran Mekanik',
+                      style: TextStyle(fontSize: 11.5),
+                    ),
+                    style: TextButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                    ),
+                  ),
+                ],
+              ),
               TextField(
                 controller: notesCtrl,
                 maxLines: 3,
                 decoration: const InputDecoration(
-                  labelText: 'Catatan & Rekomendasi Mekanik',
-                  hintText: 'Contoh: Sensor O2 depan kotor/lambat, sarankan ganti & bersihkan throttle body.',
+                  hintText:
+                      'Contoh: Sensor O2 depan kotor/lambat, sarankan ganti & bersihkan throttle body.',
                   border: OutlineInputBorder(),
                   isDense: true,
                 ),
@@ -304,7 +358,9 @@ Future<void> showCreateWorkshopReportSheet(
             ],
           ),
         ),
-      );
+        );
+      },
+    );
     },
   );
 

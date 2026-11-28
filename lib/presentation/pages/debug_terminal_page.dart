@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/constants/obd_constants.dart';
+import '../../domain/models/obd_connection_config.dart';
+import '../../domain/models/obd_connection_state.dart';
 import '../providers/app_update_provider.dart';
 import '../providers/obd_providers.dart';
 import '../widgets/connection_mode_panel.dart';
@@ -19,6 +21,8 @@ class DebugTerminalPage extends ConsumerStatefulWidget {
 
 class _DebugTerminalPageState extends ConsumerState<DebugTerminalPage> {
   final TextEditingController _commandController = TextEditingController();
+  bool _showConnectionPanel = true;
+  bool _isConsoleMaximized = false;
 
   @override
   void dispose() {
@@ -30,6 +34,9 @@ class _DebugTerminalPageState extends ConsumerState<DebugTerminalPage> {
     final cmd = _commandController.text.trim();
     if (cmd.isEmpty) return;
     _commandController.clear();
+    if (_showConnectionPanel) {
+      setState(() => _showConnectionPanel = false);
+    }
     ref.read(obdTerminalProvider.notifier).sendManualCommand(cmd);
   }
 
@@ -37,6 +44,25 @@ class _DebugTerminalPageState extends ConsumerState<DebugTerminalPage> {
   Widget build(BuildContext context) {
     final state = ref.watch(obdTerminalProvider);
     final notifier = ref.read(obdTerminalProvider.notifier);
+
+    // Otomatis ciutkan panel koneksi saat sudah terhubung agar Log Respons ECU lega terlihat.
+    ref.listen<ObdConnectionState>(
+      obdTerminalProvider.select((s) => s.connectionState),
+      (previous, next) {
+        if (next == ObdConnectionState.initialized &&
+            previous != ObdConnectionState.initialized &&
+            mounted) {
+          setState(() => _showConnectionPanel = false);
+        }
+      },
+    );
+
+    final modeLabel = switch (state.mode) {
+      ObdTransportMode.wifi => 'Wi-Fi (${state.wifiHost}:${state.wifiPort})',
+      ObdTransportMode.bluetooth =>
+        state.selectedDevice?.name ?? 'Bluetooth SPP',
+      ObdTransportMode.demo => 'Mode Demo (Simulasi)',
+    };
 
     return Scaffold(
       appBar: AppBar(
@@ -73,76 +99,147 @@ class _DebugTerminalPageState extends ConsumerState<DebugTerminalPage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              ConnectionStatusBanner(
-                connectionState: state.connectionState,
-                lastError: state.lastError,
-                canReconnect: state.hasSavedConfigForReconnect,
-                permissionPermanentlyDenied: state.permissionPermanentlyDenied,
-                isDemoMode: state.isDemoModeActive,
-                onReconnect: notifier.reconnect,
-                onOpenSettings: notifier.openAppPermissionSettings,
-              ),
-              const SizedBox(height: 10),
-              ConnectionModePanel(
-                mode: state.mode,
-                connectionState: state.connectionState,
-                wifiHost: state.wifiHost,
-                wifiPort: state.wifiPort,
-                bluetoothDevices: state.bluetoothDevices,
-                selectedDevice: state.selectedDevice,
-                isScanningBluetooth: state.isScanningBluetooth,
-                selectedProtocolCode: state.selectedProtocolCode,
-                onProtocolChanged: notifier.applyProtocol,
-                onModeChanged: notifier.setMode,
-                onWifiConfigChanged: (host, port) =>
-                    notifier.updateWifiConfig(host: host, port: port),
-                onSelectBluetoothDevice: notifier.selectBluetoothDevice,
-                onLoadBondedDevices: notifier.loadBondedBluetoothDevices,
-                onToggleDiscovery: notifier.toggleBluetoothDiscovery,
-                onConnect: notifier.connectAndInitialize,
-                onDisconnect: notifier.disconnect,
-              ),
-              if (state.adapterVersion != null) ...[
+              if (!_isConsoleMaximized) ...[
+                ConnectionStatusBanner(
+                  connectionState: state.connectionState,
+                  lastError: state.lastError,
+                  canReconnect: state.hasSavedConfigForReconnect,
+                  permissionPermanentlyDenied:
+                      state.permissionPermanentlyDenied,
+                  isDemoMode: state.isDemoModeActive,
+                  onReconnect: notifier.reconnect,
+                  onOpenSettings: notifier.openAppPermissionSettings,
+                ),
                 const SizedBox(height: 8),
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                  decoration: BoxDecoration(
-                    color: state.isSuspectedCloneV21
-                        ? const Color(0xFF2D1E07)
-                        : const Color(0xFF111827),
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(
-                      color: state.isSuspectedCloneV21
-                          ? const Color(0xFFD97706)
-                          : const Color(0xFF1F2937),
+                InkWell(
+                  borderRadius: BorderRadius.circular(10),
+                  onTap: () => setState(
+                    () => _showConnectionPanel = !_showConnectionPanel,
+                  ),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF111827),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: const Color(0xFF1F2937)),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(
+                          Icons.settings_input_hdmi,
+                          size: 16,
+                          color: Color(0xFF38BDF8),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'Koneksi: $modeLabel',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                              color: Color(0xFFE2E8F0),
+                            ),
+                          ),
+                        ),
+                        if (state.connectionState.isActiveConnection &&
+                            !_showConnectionPanel)
+                          TextButton(
+                            onPressed: notifier.disconnect,
+                            style: TextButton.styleFrom(
+                              foregroundColor: const Color(0xFFF87171),
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 8),
+                              minimumSize: Size.zero,
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            ),
+                            child: const Text(
+                              'Putuskan',
+                              style: TextStyle(fontSize: 12),
+                            ),
+                          ),
+                        const SizedBox(width: 4),
+                        Icon(
+                          _showConnectionPanel
+                              ? Icons.expand_less
+                              : Icons.expand_more,
+                          size: 20,
+                          color: const Color(0xFF94A3B8),
+                        ),
+                      ],
                     ),
                   ),
-                  child: Row(
-                    children: [
-                      Icon(
-                        state.isSuspectedCloneV21
-                            ? Icons.warning_amber_rounded
-                            : Icons.memory,
-                        size: 16,
-                        color: state.isSuspectedCloneV21
-                            ? const Color(0xFFFBBF24)
-                            : const Color(0xFF38BDF8),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          'Firmware: ${state.adapterVersion} • Protokol: ${state.activeProtocolDescription ?? 'ATSP${state.selectedProtocolCode}'}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontSize: 12),
-                        ),
-                      ),
-                    ],
-                  ),
                 ),
+                if (_showConnectionPanel) ...[
+                  const SizedBox(height: 8),
+                  ConnectionModePanel(
+                    mode: state.mode,
+                    connectionState: state.connectionState,
+                    wifiHost: state.wifiHost,
+                    wifiPort: state.wifiPort,
+                    bluetoothDevices: state.bluetoothDevices,
+                    selectedDevice: state.selectedDevice,
+                    isScanningBluetooth: state.isScanningBluetooth,
+                    selectedProtocolCode: state.selectedProtocolCode,
+                    onProtocolChanged: notifier.applyProtocol,
+                    onModeChanged: notifier.setMode,
+                    onWifiConfigChanged: (host, port) =>
+                        notifier.updateWifiConfig(host: host, port: port),
+                    onSelectBluetoothDevice: notifier.selectBluetoothDevice,
+                    onLoadBondedDevices: notifier.loadBondedBluetoothDevices,
+                    onToggleDiscovery: notifier.toggleBluetoothDiscovery,
+                    onConnect: notifier.connectAndInitialize,
+                    onDisconnect: notifier.disconnect,
+                  ),
+                ],
+                if (state.adapterVersion != null && !_showConnectionPanel) ...[
+                  const SizedBox(height: 6),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 6,
+                    ),
+                    decoration: BoxDecoration(
+                      color: state.isSuspectedCloneV21
+                          ? const Color(0xFF2D1E07)
+                          : const Color(0xFF111827),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(
+                        color: state.isSuspectedCloneV21
+                            ? const Color(0xFFD97706)
+                            : const Color(0xFF1F2937),
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          state.isSuspectedCloneV21
+                              ? Icons.warning_amber_rounded
+                              : Icons.memory,
+                          size: 15,
+                          color: state.isSuspectedCloneV21
+                              ? const Color(0xFFFBBF24)
+                              : const Color(0xFF38BDF8),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'Firmware: ${state.adapterVersion} • Protokol: ${state.activeProtocolDescription ?? 'ATSP${state.selectedProtocolCode}'}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 11.5),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 8),
               ],
-              const SizedBox(height: 10),
               SizedBox(
                 height: 36,
                 child: ListView.separated(
@@ -154,21 +251,30 @@ class _DebugTerminalPageState extends ConsumerState<DebugTerminalPage> {
                     return ActionChip(
                       label: Text('${quick.command} · ${quick.label}'),
                       onPressed: state.isReadyForCommands
-                          ? () => notifier.sendManualCommand(quick.command)
+                          ? () {
+                              if (_showConnectionPanel) {
+                                setState(() => _showConnectionPanel = false);
+                              }
+                              notifier.sendManualCommand(quick.command);
+                            }
                           : null,
                       visualDensity: VisualDensity.compact,
                     );
                   },
                 ),
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 8),
               Expanded(
                 child: TerminalConsoleView(
                   logs: state.logs,
                   onClearLogs: notifier.clearLogs,
+                  isMaximized: _isConsoleMaximized,
+                  onToggleMaximize: () => setState(
+                    () => _isConsoleMaximized = !_isConsoleMaximized,
+                  ),
                 ),
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 8),
               Row(
                 children: [
                   Expanded(

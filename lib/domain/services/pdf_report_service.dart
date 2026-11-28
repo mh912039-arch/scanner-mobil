@@ -8,11 +8,16 @@ import 'package:share_plus/share_plus.dart';
 
 import '../models/dtc_info.dart';
 import '../models/workshop_models.dart';
+import 'senior_mechanic_advisor.dart';
 
 /// Menghasilkan file PDF laporan diagnosa bengkel profesional (A4)
 /// dan membagikannya melalui Android Share Sheet (WhatsApp, Email, dll.).
 class PdfReportService {
-  const PdfReportService();
+  const PdfReportService({
+    SeniorMechanicAdvisor advisor = const SeniorMechanicAdvisor(),
+  }) : _advisor = advisor;
+
+  final SeniorMechanicAdvisor _advisor;
 
   Future<Uint8List> buildReportPdfBytes({
     required ServiceReport report,
@@ -61,6 +66,17 @@ class PdfReportService {
             pw.SizedBox(height: 12),
             _buildLiveSnapshotSection(report),
           ],
+          pw.SizedBox(height: 12),
+          _buildSeniorAdviceSection(
+            _advisor.analyze(
+              storedDtcs: storedDetails,
+              pendingDtcs: pendingDetails,
+              permanentDtcs: permanentDetails,
+              freezeFrame: report.freezeFrame,
+              imReadiness: report.imReadiness,
+              liveSnapshot: report.liveSnapshot,
+            ),
+          ),
           pw.SizedBox(height: 14),
           _buildMechanicNotesSection(report),
           pw.SizedBox(height: 22),
@@ -86,17 +102,24 @@ class PdfReportService {
       permanentDetails: permanentDetails,
     );
     final dir = targetDirectory ?? await getTemporaryDirectory();
+    final safeWorkshop = report.workshop.name
+        .trim()
+        .replaceAll(RegExp(r'[^A-Za-z0-9]+'), '_')
+        .replaceAll(RegExp(r'^_+|_+$'), '');
+    final workshopPrefix =
+        safeWorkshop.isEmpty ? 'Laporan_Bengkel' : safeWorkshop;
     final safePlate = report.vehicle.plateNumber
         .trim()
         .toUpperCase()
-        .replaceAll(RegExp(r'[^A-Z0-9]+'), '_');
+        .replaceAll(RegExp(r'[^A-Z0-9]+'), '_')
+        .replaceAll(RegExp(r'^_+|_+$'), '');
+    final platePart = safePlate.isEmpty ? 'Kendaraan' : safePlate;
     final stamp = report.createdAt
         .toIso8601String()
         .replaceAll(':', '-')
         .split('.')
         .first;
-    final fileName =
-        'laporan_obd_${safePlate.isEmpty ? 'kendaraan' : safePlate}_$stamp.pdf';
+    final fileName = '${workshopPrefix}_${platePart}_$stamp.pdf';
     final file = File('${dir.path}/$fileName');
     return file.writeAsBytes(bytes, flush: true);
   }
@@ -121,7 +144,8 @@ class PdfReportService {
     return SharePlus.instance.share(
       ShareParams(
         files: [XFile(file.path)],
-        subject: 'Laporan Diagnosa OBD-II - $plate',
+        subject:
+            '${report.workshop.name} - Laporan Diagnosa OBD-II ($plate)',
         text:
             'Berikut laporan hasil scan ECU / OBD-II kendaraan $plate dari ${report.workshop.name}.',
       ),
@@ -497,6 +521,63 @@ class PdfReportService {
           children: rows,
         ),
       ],
+    );
+  }
+
+  pw.Widget _buildSeniorAdviceSection(SeniorMechanicAdvice advice) {
+    return pw.Container(
+      width: double.infinity,
+      padding: const pw.EdgeInsets.all(10),
+      decoration: pw.BoxDecoration(
+        color: PdfColors.blue50,
+        border: pw.Border.all(color: PdfColors.blue700, width: 0.7),
+        borderRadius: pw.BorderRadius.circular(4),
+      ),
+      child: pw.Column(
+        crossAxisAlignment: pw.CrossAxisAlignment.start,
+        children: [
+          pw.Text(
+            '7. Analisa & Rekomendasi Mekanik Senior',
+            style: pw.TextStyle(
+              fontSize: 10.5,
+              fontWeight: pw.FontWeight.bold,
+              color: PdfColors.blue900,
+            ),
+          ),
+          pw.SizedBox(height: 4),
+          pw.Text(
+            advice.headline,
+            style: pw.TextStyle(fontSize: 9.5, fontWeight: pw.FontWeight.bold),
+          ),
+          pw.SizedBox(height: 3),
+          pw.Text(
+            advice.rootCauseAnalysis,
+            style: const pw.TextStyle(fontSize: 9, lineSpacing: 1.5),
+          ),
+          pw.SizedBox(height: 4),
+          ...List.generate(
+            advice.actionSteps.length,
+            (idx) => pw.Padding(
+              padding: const pw.EdgeInsets.only(bottom: 2),
+              child: pw.Text(
+                '${idx + 1}. ${advice.actionSteps[idx]}',
+                style: const pw.TextStyle(fontSize: 8.5, lineSpacing: 1.4),
+              ),
+            ),
+          ),
+          if (advice.priorityWarning != null) ...[
+            pw.SizedBox(height: 3),
+            pw.Text(
+              'PERHATIAN: ${advice.priorityWarning!}',
+              style: pw.TextStyle(
+                fontSize: 8.5,
+                fontWeight: pw.FontWeight.bold,
+                color: PdfColors.red800,
+              ),
+            ),
+          ],
+        ],
+      ),
     );
   }
 

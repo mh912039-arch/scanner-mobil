@@ -90,21 +90,41 @@ class _ConnectionModePanelState extends State<ConnectionModePanel> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           SegmentedButton<ObdTransportMode>(
+            showSelectedIcon: false,
+            style: SegmentedButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              visualDensity: VisualDensity.compact,
+            ),
             segments: const [
               ButtonSegment<ObdTransportMode>(
                 value: ObdTransportMode.wifi,
-                icon: Icon(Icons.wifi, size: 17),
-                label: Text('Wi-Fi'),
+                icon: Icon(Icons.wifi, size: 16),
+                label: Text(
+                  'Wi-Fi',
+                  maxLines: 1,
+                  softWrap: false,
+                  overflow: TextOverflow.fade,
+                ),
               ),
               ButtonSegment<ObdTransportMode>(
                 value: ObdTransportMode.bluetooth,
-                icon: Icon(Icons.bluetooth, size: 17),
-                label: Text('Bluetooth'),
+                icon: Icon(Icons.bluetooth, size: 16),
+                label: Text(
+                  'BT SPP',
+                  maxLines: 1,
+                  softWrap: false,
+                  overflow: TextOverflow.fade,
+                ),
               ),
               ButtonSegment<ObdTransportMode>(
                 value: ObdTransportMode.demo,
-                icon: Icon(Icons.science_outlined, size: 17),
-                label: Text('Demo'),
+                icon: Icon(Icons.science_outlined, size: 16),
+                label: Text(
+                  'Demo',
+                  maxLines: 1,
+                  softWrap: false,
+                  overflow: TextOverflow.fade,
+                ),
               ),
             ],
             selected: {widget.mode},

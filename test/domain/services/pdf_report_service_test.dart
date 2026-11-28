@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:scanner_mobil/domain/models/dtc_info.dart';
@@ -98,5 +99,16 @@ void main() {
     expect(bytes.length, greaterThan(1000));
     final header = ascii.decode(bytes.sublist(0, 5));
     expect(header, '%PDF-');
+
+    final tempDir = await Directory.systemTemp.createTemp('pdf_name_test_');
+    addTearDown(() => tempDir.delete(recursive: true));
+    final file = await service.writePdfFile(
+      report: report,
+      storedDetails: const [p0133],
+      pendingDetails: const [p0420],
+      permanentDetails: const [p0133],
+      targetDirectory: tempDir,
+    );
+    expect(file.path, contains('Bengkel_Maju_Jaya_B_1234_XYZ_'));
   });
 }

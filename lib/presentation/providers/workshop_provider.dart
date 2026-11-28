@@ -143,6 +143,7 @@ class WorkshopNotifier extends StateNotifier<WorkshopState> {
 
     final dtcState = _ref.read(dtcProvider);
     final dashState = _ref.read(dashboardProvider);
+    final latestProfile = await _workshopRepo.getWorkshopProfile();
 
     final report = ServiceReport(
       createdAt: DateTime.now(),
@@ -151,7 +152,7 @@ class WorkshopNotifier extends StateNotifier<WorkshopState> {
             ? dtcState.vin
             : vehicle.vin,
       ),
-      workshop: state.profile,
+      workshop: latestProfile,
       storedDtcs: dtcState.storedEntries.map((e) => e.code).toList(),
       pendingDtcs: dtcState.pendingEntries.map((e) => e.code).toList(),
       permanentDtcs: dtcState.permanentEntries.map((e) => e.code).toList(),
@@ -187,17 +188,23 @@ class WorkshopNotifier extends StateNotifier<WorkshopState> {
   Future<void> shareReportPdf(ServiceReport report) async {
     state = state.copyWith(isGeneratingPdf: true, clearErrorMessage: true);
     try {
-      final stored = await _dtcRepo.lookupCodes(report.storedDtcs);
-      final pending = await _dtcRepo.lookupCodes(report.pendingDtcs);
-      final permanent = await _dtcRepo.lookupCodes(report.permanentDtcs);
+      final latestProfile = await _workshopRepo.getWorkshopProfile();
+      final reportWithCurrentWorkshop = report.copyWith(workshop: latestProfile);
+
+      final stored = await _dtcRepo.lookupCodes(reportWithCurrentWorkshop.storedDtcs);
+      final pending = await _dtcRepo.lookupCodes(reportWithCurrentWorkshop.pendingDtcs);
+      final permanent = await _dtcRepo.lookupCodes(reportWithCurrentWorkshop.permanentDtcs);
 
       await _pdfService.generateAndSharePdf(
-        report: report,
+        report: reportWithCurrentWorkshop,
         storedDetails: stored,
         pendingDetails: pending,
         permanentDetails: permanent,
       );
-      state = state.copyWith(isGeneratingPdf: false);
+      state = state.copyWith(
+        profile: latestProfile,
+        isGeneratingPdf: false,
+      );
     } catch (e) {
       state = state.copyWith(
         isGeneratingPdf: false,

@@ -21,6 +21,7 @@ import '../../domain/repositories/dtc_repository.dart';
 import '../../domain/repositories/logging_repository.dart';
 import '../../domain/repositories/workshop_repository.dart';
 import '../../domain/services/pdf_report_service.dart';
+import '../../domain/services/senior_mechanic_advisor.dart';
 import '../../domain/services/session_export_service.dart';
 import '../../domain/transport/obd_transport.dart';
 
@@ -147,6 +148,10 @@ final workshopRepositoryProvider = Provider<WorkshopRepository>(
 
 final pdfReportServiceProvider = Provider<PdfReportService>(
   (ref) => const PdfReportService(),
+);
+
+final seniorMechanicAdvisorProvider = Provider<SeniorMechanicAdvisor>(
+  (ref) => const SeniorMechanicAdvisor(),
 );
 
 final wifiTransportProvider = Provider<WifiObdTransport>((ref) {

@@ -8,10 +8,14 @@ class TerminalConsoleView extends StatefulWidget {
     super.key,
     required this.logs,
     required this.onClearLogs,
+    this.isMaximized = false,
+    this.onToggleMaximize,
   });
 
   final List<TerminalLogEntry> logs;
   final VoidCallback onClearLogs;
+  final bool isMaximized;
+  final VoidCallback? onToggleMaximize;
 
   @override
   State<TerminalConsoleView> createState() => _TerminalConsoleViewState();
@@ -86,6 +90,20 @@ class _TerminalConsoleViewState extends State<TerminalConsoleView> {
                   padding: EdgeInsets.zero,
                 ),
                 const SizedBox(width: 4),
+                if (widget.onToggleMaximize != null)
+                  IconButton(
+                    tooltip: widget.isMaximized
+                        ? 'Perkecil Terminal'
+                        : 'Perbesar Terminal',
+                    onPressed: widget.onToggleMaximize,
+                    icon: Icon(
+                      widget.isMaximized
+                          ? Icons.close_fullscreen
+                          : Icons.open_in_full,
+                      size: 17,
+                    ),
+                    visualDensity: VisualDensity.compact,
+                  ),
                 IconButton(
                   tooltip: 'Bersihkan Log',
                   onPressed: widget.logs.isEmpty ? null : widget.onClearLogs,
@@ -169,8 +187,9 @@ class _LogLineRow extends StatelessWidget {
               entry.message,
               style: TextStyle(
                 fontFamily: 'monospace',
-                fontSize: 12.5,
-                height: 1.35,
+                fontSize: 13,
+                fontWeight: FontWeight.w500,
+                height: 1.4,
                 color: style.textColor,
               ),
             ),

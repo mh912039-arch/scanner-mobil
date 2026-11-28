@@ -4,12 +4,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../domain/models/dtc_info.dart';
 import '../../domain/models/freeze_frame_data.dart';
 import '../../domain/models/im_readiness_status.dart';
+import '../../domain/services/senior_mechanic_advisor.dart';
+import '../providers/dashboard_provider.dart';
 import '../providers/dtc_provider.dart';
 import '../providers/obd_providers.dart';
 import '../widgets/workshop_report_sheet.dart';
 
 enum _DiagnosticSubTab {
   stored,
+  seniorAdvice,
   pending,
   permanent,
   freezeFrame,
@@ -204,6 +207,12 @@ class _DtcDiagnosticsPageState extends ConsumerState<DtcDiagnosticsPage> {
                     ),
                     const SizedBox(width: 6),
                     _tabChip(
+                      tab: _DiagnosticSubTab.seniorAdvice,
+                      label: 'Saran Mekanik',
+                      badgeColor: const Color(0xFF38BDF8),
+                    ),
+                    const SizedBox(width: 6),
+                    _tabChip(
                       tab: _DiagnosticSubTab.pending,
                       label: 'Pending (${dtcState.pendingEntries.length})',
                       badgeColor: const Color(0xFFFBBF24),
@@ -277,12 +286,23 @@ class _DtcDiagnosticsPageState extends ConsumerState<DtcDiagnosticsPage> {
       );
     }
 
+    final advisor = ref.read(seniorMechanicAdvisorProvider);
+    final liveSnapshot = ref.watch(dashboardProvider.select((s) => s.snapshot));
+    final advice = advisor.analyze(
+      storedDtcs: dtcState.storedEntries,
+      pendingDtcs: dtcState.pendingEntries,
+      permanentDtcs: dtcState.permanentEntries,
+      freezeFrame: dtcState.freezeFrame,
+      imReadiness: dtcState.imReadiness,
+      liveSnapshot: liveSnapshot,
+    );
+
     return switch (_activeTab) {
-      _DiagnosticSubTab.stored => _buildDtcList(
+      _DiagnosticSubTab.stored => _buildStoredWithSeniorPreview(
           dtcState.storedEntries,
-          modeTag: 'STORED (03)',
-          emptyText: 'Tidak ada Stored DTC aktif pada ECU.',
+          advice: advice,
         ),
+      _DiagnosticSubTab.seniorAdvice => _buildSeniorAdviceView(advice),
       _DiagnosticSubTab.pending => _buildDtcList(
           dtcState.pendingEntries,
           modeTag: 'PENDING (07)',
@@ -298,6 +318,240 @@ class _DtcDiagnosticsPageState extends ConsumerState<DtcDiagnosticsPage> {
         _buildFreezeFrameView(dtcState.freezeFrame),
       _DiagnosticSubTab.readiness => _buildReadinessView(dtcState.imReadiness),
     };
+  }
+
+  Widget _buildStoredWithSeniorPreview(
+    List<DtcEntry> items, {
+    required SeniorMechanicAdvice advice,
+  }) {
+    final previewCard = Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: const Color(0xFF082032),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xFF0369A1)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(
+                Icons.engineering,
+                size: 18,
+                color: Color(0xFF38BDF8),
+              ),
+              const SizedBox(width: 8),
+              const Expanded(
+                child: Text(
+                  'Saran Mekanik Senior (20 Thn Pengalaman)',
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xFF7DD3FC),
+                  ),
+                ),
+              ),
+              TextButton(
+                onPressed: () =>
+                    setState(() => _activeTab = _DiagnosticSubTab.seniorAdvice),
+                style: TextButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  minimumSize: Size.zero,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                child: const Text(
+                  'Detail ->',
+                  style: TextStyle(fontSize: 12),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            advice.headline,
+            style: const TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              color: Color(0xFFF8FAFC),
+              height: 1.35,
+            ),
+          ),
+        ],
+      ),
+    );
+
+    if (items.isEmpty) {
+      return ListView(
+        children: [
+          previewCard,
+          const SizedBox(height: 28),
+          const Column(
+            children: [
+              Icon(
+                Icons.verified_outlined,
+                size: 44,
+                color: Color(0xFF34D399),
+              ),
+              SizedBox(height: 8),
+              Text(
+                'Tidak ada Stored DTC aktif pada ECU.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: Color(0xFF94A3B8)),
+              ),
+            ],
+          ),
+        ],
+      );
+    }
+
+    return ListView.separated(
+      itemCount: items.length + 1,
+      separatorBuilder: (_, __) => const SizedBox(height: 10),
+      itemBuilder: (context, index) {
+        if (index == 0) return previewCard;
+        return _DtcDetailCard(
+          entry: items[index - 1],
+          modeTag: 'STORED (03)',
+        );
+      },
+    );
+  }
+
+  Widget _buildSeniorAdviceView(SeniorMechanicAdvice advice) {
+    return ListView(
+      children: [
+        Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: const Color(0xFF111827),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: const Color(0xFF0369A1)),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Row(
+                children: [
+                  Icon(Icons.engineering, color: Color(0xFF38BDF8), size: 20),
+                  SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Analisa & Saran Mekanik Senior',
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                        color: Color(0xFF38BDF8),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Text(
+                advice.headline,
+                style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                  color: Color(0xFFF8FAFC),
+                  height: 1.35,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                advice.rootCauseAnalysis,
+                style: const TextStyle(
+                  fontSize: 13,
+                  color: Color(0xFFCBD5E1),
+                  height: 1.45,
+                ),
+              ),
+              const Divider(height: 22, color: Color(0xFF1E293B)),
+              const Text(
+                'Urutan Pengecekan di Bengkel (Termurah -> Utama):',
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                  color: Color(0xFF94A3B8),
+                ),
+              ),
+              const SizedBox(height: 8),
+              ...List.generate(
+                advice.actionSteps.length,
+                (index) => Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Container(
+                        width: 22,
+                        height: 22,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF0C2D48),
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Text(
+                          '${index + 1}',
+                          style: const TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                            color: Color(0xFF38BDF8),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          advice.actionSteps[index],
+                          style: const TextStyle(
+                            fontSize: 13,
+                            color: Color(0xFFE2E8F0),
+                            height: 1.4,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              if (advice.priorityWarning != null) ...[
+                const SizedBox(height: 8),
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF2B0F13),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: const Color(0xFF991B1B)),
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Icon(
+                        Icons.warning_amber_rounded,
+                        size: 18,
+                        color: Color(0xFFF87171),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          advice.priorityWarning!,
+                          style: const TextStyle(
+                            fontSize: 12.5,
+                            color: Color(0xFFFCA5A5),
+                            height: 1.35,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
   }
 
   Widget _buildDtcList(
