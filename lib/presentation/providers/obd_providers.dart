@@ -7,6 +7,7 @@ import '../../core/errors/obd_exception.dart';
 import '../../core/permissions/bluetooth_permission_service.dart';
 import '../../data/repositories/sqlite_dtc_repository.dart';
 import '../../data/repositories/sqlite_logging_repository.dart';
+import '../../data/repositories/sqlite_workshop_repository.dart';
 import '../../data/transport/bluetooth_obd_transport.dart';
 import '../../data/transport/mock_obd_transport.dart';
 import '../../data/transport/wifi_obd_transport.dart';
@@ -18,6 +19,8 @@ import '../../domain/protocol/obd_command_queue.dart';
 import '../../domain/protocol/obd_parser.dart';
 import '../../domain/repositories/dtc_repository.dart';
 import '../../domain/repositories/logging_repository.dart';
+import '../../domain/repositories/workshop_repository.dart';
+import '../../domain/services/pdf_report_service.dart';
 import '../../domain/services/session_export_service.dart';
 import '../../domain/transport/obd_transport.dart';
 
@@ -136,6 +139,14 @@ final loggingRepositoryProvider = Provider<LoggingRepository>(
 
 final sessionExportServiceProvider = Provider<SessionExportService>(
   (ref) => const SessionExportService(),
+);
+
+final workshopRepositoryProvider = Provider<WorkshopRepository>(
+  (ref) => SqliteWorkshopRepository(),
+);
+
+final pdfReportServiceProvider = Provider<PdfReportService>(
+  (ref) => const PdfReportService(),
 );
 
 final wifiTransportProvider = Provider<WifiObdTransport>((ref) {

@@ -2,15 +2,34 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../domain/models/dtc_info.dart';
+import '../../domain/models/freeze_frame_data.dart';
+import '../../domain/models/im_readiness_status.dart';
 import '../providers/dtc_provider.dart';
 import '../providers/obd_providers.dart';
+import '../widgets/workshop_report_sheet.dart';
 
-/// Halaman Diagnosa Kode Error (DTC Mode 03 & Mode 04) beserta Kamus Bahasa Indonesia.
-class DtcDiagnosticsPage extends ConsumerWidget {
+enum _DiagnosticSubTab {
+  stored,
+  pending,
+  permanent,
+  freezeFrame,
+  readiness,
+}
+
+/// Halaman Diagnosa DTC Pro (Mode 02, 03, 04, 07, 0A, I/M Readiness 0101, VIN 0902)
+/// lengkap dengan Kamus Bahasa Indonesia dan Pembuatan Laporan PDF Bengkel.
+class DtcDiagnosticsPage extends ConsumerStatefulWidget {
   const DtcDiagnosticsPage({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<DtcDiagnosticsPage> createState() => _DtcDiagnosticsPageState();
+}
+
+class _DtcDiagnosticsPageState extends ConsumerState<DtcDiagnosticsPage> {
+  _DiagnosticSubTab _activeTab = _DiagnosticSubTab.stored;
+
+  @override
+  Widget build(BuildContext context) {
     final terminalState = ref.watch(obdTerminalProvider);
     final dtcState = ref.watch(dtcProvider);
     final dtcNotifier = ref.read(dtcProvider.notifier);
@@ -20,12 +39,17 @@ class DtcDiagnosticsPage extends ConsumerWidget {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Diagnosa DTC'),
+        title: const Text('Diagnosa ECU Pro'),
         actions: [
-          TextButton.icon(
+          IconButton(
+            tooltip: 'Kamus DTC Offline',
             onPressed: () => _openDictionarySheet(context, dtcNotifier),
-            icon: const Icon(Icons.menu_book_outlined, size: 18),
-            label: const Text('Kamus DTC'),
+            icon: const Icon(Icons.menu_book_outlined),
+          ),
+          TextButton.icon(
+            onPressed: () => showCreateWorkshopReportSheet(context, ref),
+            icon: const Icon(Icons.picture_as_pdf_outlined, size: 18),
+            label: const Text('Laporan PDF'),
           ),
         ],
       ),
@@ -38,12 +62,12 @@ class DtcDiagnosticsPage extends ConsumerWidget {
               Row(
                 children: [
                   Expanded(
+                    flex: 3,
                     child: SizedBox(
-                      height: 46,
+                      height: 44,
                       child: FilledButton.icon(
-                        onPressed: (isReady && !busy)
-                            ? dtcNotifier.scanDtcs
-                            : null,
+                        onPressed:
+                            (isReady && !busy) ? dtcNotifier.scanDtcs : null,
                         icon: dtcState.isLoading
                             ? const SizedBox(
                                 width: 16,
@@ -53,84 +77,105 @@ class DtcDiagnosticsPage extends ConsumerWidget {
                                   color: Colors.white,
                                 ),
                               )
-                            : const Icon(Icons.search),
+                            : const Icon(Icons.search, size: 18),
                         label: Text(
                           dtcState.isLoading
                               ? 'Memindai ECU...'
-                              : 'Baca Kode Error (Mode 03)',
+                              : 'Scan Lengkap ECU',
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    flex: 2,
+                    child: SizedBox(
+                      height: 44,
+                      child: OutlinedButton.icon(
+                        onPressed: (isReady && !busy)
+                            ? () => _confirmClearDtcs(context, dtcNotifier)
+                            : null,
+                        icon: dtcState.isClearing
+                            ? const SizedBox(
+                                width: 15,
+                                height: 15,
+                                child:
+                                    CircularProgressIndicator(strokeWidth: 2),
+                              )
+                            : const Icon(Icons.delete_sweep_outlined, size: 18),
+                        label: const Text('Reset (04)'),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: const Color(0xFFF87171),
+                          side: BorderSide(
+                            color: isReady
+                                ? const Color(0xFF991B1B)
+                                : const Color(0xFF334155),
+                          ),
                         ),
                       ),
                     ),
                   ),
                 ],
               ),
-              const SizedBox(height: 8),
-              SizedBox(
-                height: 42,
-                child: OutlinedButton.icon(
-                  onPressed: (isReady && !busy)
-                      ? () => _confirmClearDtcs(context, dtcNotifier)
-                      : null,
-                  icon: dtcState.isClearing
-                      ? const SizedBox(
-                          width: 15,
-                          height: 15,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Icon(Icons.delete_sweep_outlined, size: 18),
-                  label: const Text('Hapus Kode Error / Reset Check Engine'),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: const Color(0xFFF87171),
-                    side: BorderSide(
-                      color: isReady
-                          ? const Color(0xFF991B1B)
-                          : const Color(0xFF334155),
-                    ),
-                  ),
-                ),
-              ),
-              if (!isReady) ...[
-                const SizedBox(height: 10),
+              if (dtcState.vin != null) ...[
+                const SizedBox(height: 8),
                 Container(
-                  padding: const EdgeInsets.all(12),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                   decoration: BoxDecoration(
-                    color: const Color(0xFF1E293B),
-                    borderRadius: BorderRadius.circular(10),
+                    color: const Color(0xFF0F172A),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: const Color(0xFF1E293B)),
                   ),
-                  child: const Text(
-                    'Hubungkan adaptor ELM327 terlebih dahulu di tab Terminal agar dapat membaca atau menghapus kode error ECU.',
-                    style: TextStyle(fontSize: 12.5, color: Color(0xFFCBD5E1)),
+                  child: Row(
+                    children: [
+                      const Icon(
+                        Icons.directions_car_outlined,
+                        size: 16,
+                        color: Color(0xFF38BDF8),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        'VIN (0902): ${dtcState.vin}',
+                        style: const TextStyle(
+                          fontFamily: 'monospace',
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: Color(0xFFE2E8F0),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ],
               if (dtcState.errorMessage != null) ...[
-                const SizedBox(height: 10),
+                const SizedBox(height: 8),
                 Container(
-                  padding: const EdgeInsets.all(12),
+                  padding: const EdgeInsets.all(10),
                   decoration: BoxDecoration(
                     color: const Color(0xFF2B0F13),
-                    borderRadius: BorderRadius.circular(10),
+                    borderRadius: BorderRadius.circular(8),
                     border: Border.all(color: const Color(0xFF991B1B)),
                   ),
                   child: Text(
                     dtcState.errorMessage!,
                     style: const TextStyle(
-                      fontSize: 12.5,
+                      fontSize: 12,
                       color: Color(0xFFFCA5A5),
                     ),
                   ),
                 ),
               ] else if (dtcState.statusMessage != null) ...[
-                const SizedBox(height: 10),
+                const SizedBox(height: 8),
                 Container(
-                  padding: const EdgeInsets.all(12),
+                  padding: const EdgeInsets.all(10),
                   decoration: BoxDecoration(
-                    color: dtcState.entries.isEmpty
+                    color: dtcState.totalDtcCount == 0
                         ? const Color(0xFF06281E)
                         : const Color(0xFF082032),
-                    borderRadius: BorderRadius.circular(10),
+                    borderRadius: BorderRadius.circular(8),
                     border: Border.all(
-                      color: dtcState.entries.isEmpty
+                      color: dtcState.totalDtcCount == 0
                           ? const Color(0xFF065F46)
                           : const Color(0xFF0369A1),
                     ),
@@ -138,18 +183,54 @@ class DtcDiagnosticsPage extends ConsumerWidget {
                   child: Text(
                     dtcState.statusMessage!,
                     style: TextStyle(
-                      fontSize: 12.5,
-                      color: dtcState.entries.isEmpty
+                      fontSize: 12,
+                      color: dtcState.totalDtcCount == 0
                           ? const Color(0xFF34D399)
                           : const Color(0xFF7DD3FC),
                     ),
                   ),
                 ),
               ],
-              const SizedBox(height: 12),
-              Expanded(
-                child: _buildBody(dtcState),
+              const SizedBox(height: 10),
+              SizedBox(
+                height: 36,
+                child: ListView(
+                  scrollDirection: Axis.horizontal,
+                  children: [
+                    _tabChip(
+                      tab: _DiagnosticSubTab.stored,
+                      label: 'Stored (${dtcState.storedEntries.length})',
+                      badgeColor: const Color(0xFFF87171),
+                    ),
+                    const SizedBox(width: 6),
+                    _tabChip(
+                      tab: _DiagnosticSubTab.pending,
+                      label: 'Pending (${dtcState.pendingEntries.length})',
+                      badgeColor: const Color(0xFFFBBF24),
+                    ),
+                    const SizedBox(width: 6),
+                    _tabChip(
+                      tab: _DiagnosticSubTab.permanent,
+                      label: 'Permanent (${dtcState.permanentEntries.length})',
+                      badgeColor: const Color(0xFF94A3B8),
+                    ),
+                    const SizedBox(width: 6),
+                    _tabChip(
+                      tab: _DiagnosticSubTab.freezeFrame,
+                      label: 'Freeze Frame (02)',
+                      badgeColor: const Color(0xFF38BDF8),
+                    ),
+                    const SizedBox(width: 6),
+                    _tabChip(
+                      tab: _DiagnosticSubTab.readiness,
+                      label: 'I/M Readiness',
+                      badgeColor: const Color(0xFF34D399),
+                    ),
+                  ],
+                ),
               ),
+              const SizedBox(height: 10),
+              Expanded(child: _buildTabContent(dtcState)),
             ],
           ),
         ),
@@ -157,43 +238,88 @@ class DtcDiagnosticsPage extends ConsumerWidget {
     );
   }
 
-  Widget _buildBody(DtcState dtcState) {
+  Widget _tabChip({
+    required _DiagnosticSubTab tab,
+    required String label,
+    required Color badgeColor,
+  }) {
+    final selected = _activeTab == tab;
+    return ChoiceChip(
+      label: Text(
+        label,
+        style: TextStyle(
+          fontSize: 11.5,
+          fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+          color: selected ? Colors.white : const Color(0xFFCBD5E1),
+        ),
+      ),
+      selected: selected,
+      selectedColor: badgeColor.withValues(alpha: 0.25),
+      side: BorderSide(
+        color: selected ? badgeColor : const Color(0xFF334155),
+      ),
+      visualDensity: VisualDensity.compact,
+      onSelected: (_) => setState(() => _activeTab = tab),
+    );
+  }
+
+  Widget _buildTabContent(DtcState dtcState) {
     if (!dtcState.hasScanned) {
       return const Center(
         child: Padding(
           padding: EdgeInsets.all(24),
           child: Text(
-            'Putar kunci kontak ke posisi ON (atau hidupkan mesin), lalu tekan "Baca Kode Error (Mode 03)" untuk memeriksa memori kesalahan ECU.',
+            'Tekan "Scan Lengkap ECU" untuk membaca Stored DTC (03), Pending DTC (07), Permanent DTC (0A), Freeze Frame (02), I/M Readiness (0101), dan VIN (0902).',
             textAlign: TextAlign.center,
-            style: TextStyle(color: Color(0xFF94A3B8), height: 1.4),
+            style: TextStyle(color: Color(0xFF94A3B8), height: 1.45),
           ),
         ),
       );
     }
 
-    if (dtcState.entries.isEmpty) {
+    return switch (_activeTab) {
+      _DiagnosticSubTab.stored => _buildDtcList(
+          dtcState.storedEntries,
+          modeTag: 'STORED (03)',
+          emptyText: 'Tidak ada Stored DTC aktif pada ECU.',
+        ),
+      _DiagnosticSubTab.pending => _buildDtcList(
+          dtcState.pendingEntries,
+          modeTag: 'PENDING (07)',
+          emptyText:
+              'Tidak ada Pending DTC (kesalahan sementara siklus berkendara).',
+        ),
+      _DiagnosticSubTab.permanent => _buildDtcList(
+          dtcState.permanentEntries,
+          modeTag: 'PERMANENT (0A)',
+          emptyText: 'Tidak ada Permanent DTC tersimpan.',
+        ),
+      _DiagnosticSubTab.freezeFrame =>
+        _buildFreezeFrameView(dtcState.freezeFrame),
+      _DiagnosticSubTab.readiness => _buildReadinessView(dtcState.imReadiness),
+    };
+  }
+
+  Widget _buildDtcList(
+    List<DtcEntry> items, {
+    required String modeTag,
+    required String emptyText,
+  }) {
+    if (items.isEmpty) {
       return Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
-          children: const [
-            Icon(
+          children: [
+            const Icon(
               Icons.verified_outlined,
-              size: 48,
+              size: 44,
               color: Color(0xFF34D399),
             ),
-            SizedBox(height: 10),
+            const SizedBox(height: 8),
             Text(
-              'Tidak Ada Kode Error Aktif',
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w600,
-                color: Color(0xFFF8FAFC),
-              ),
-            ),
-            SizedBox(height: 4),
-            Text(
-              'ECU tidak melaporkan gangguan pada pemindaian Mode 03.',
-              style: TextStyle(fontSize: 12.5, color: Color(0xFF94A3B8)),
+              emptyText,
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: Color(0xFF94A3B8)),
             ),
           ],
         ),
@@ -201,11 +327,194 @@ class DtcDiagnosticsPage extends ConsumerWidget {
     }
 
     return ListView.separated(
-      itemCount: dtcState.entries.length,
+      itemCount: items.length,
       separatorBuilder: (_, __) => const SizedBox(height: 10),
-      itemBuilder: (context, index) {
-        return _DtcDetailCard(entry: dtcState.entries[index]);
-      },
+      itemBuilder: (context, index) => _DtcDetailCard(
+        entry: items[index],
+        modeTag: modeTag,
+      ),
+    );
+  }
+
+  Widget _buildFreezeFrameView(FreezeFrameData? ff) {
+    if (ff == null || !ff.hasAnyData) {
+      return const Center(
+        child: Text(
+          'Tidak ada data Freeze Frame (Mode 02) tersimpan di ECU.',
+          textAlign: TextAlign.center,
+          style: TextStyle(color: Color(0xFF94A3B8)),
+        ),
+      );
+    }
+
+    return ListView(
+      children: [
+        Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: const Color(0xFF111827),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: const Color(0xFF1F2937)),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Kondisi Mesin Saat DTC Terekam (Mode 02)',
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  color: Color(0xFFF8FAFC),
+                ),
+              ),
+              const SizedBox(height: 12),
+              _ffRow('Kode Pemicu (020200)', ff.dtcCode ?? '-'),
+              _ffRow(
+                'Putaran Mesin (020C00)',
+                ff.rpm != null ? '${ff.rpm!.round()} RPM' : '-',
+              ),
+              _ffRow(
+                'Kecepatan (020D00)',
+                ff.speedKmh != null ? '${ff.speedKmh} km/h' : '-',
+              ),
+              _ffRow(
+                'Suhu Coolant (020500)',
+                ff.coolantTempC != null ? '${ff.coolantTempC} °C' : '-',
+              ),
+              _ffRow(
+                'Beban Mesin (020400)',
+                ff.engineLoadPercent != null
+                    ? '${ff.engineLoadPercent!.toStringAsFixed(1)} %'
+                    : '-',
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _ffRow(String label, String value) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              label,
+              style: const TextStyle(fontSize: 13, color: Color(0xFF94A3B8)),
+            ),
+          ),
+          Text(
+            value,
+            style: const TextStyle(
+              fontFamily: 'monospace',
+              fontSize: 13.5,
+              fontWeight: FontWeight.w700,
+              color: Color(0xFF38BDF8),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildReadinessView(ImReadinessStatus? status) {
+    if (status == null) {
+      return const Center(
+        child: Text(
+          'Status I/M Readiness (0101) belum tersedia pada ECU ini.',
+          textAlign: TextAlign.center,
+          style: TextStyle(color: Color(0xFF94A3B8)),
+        ),
+      );
+    }
+
+    return ListView(
+      children: [
+        Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: const Color(0xFF111827),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: const Color(0xFF1F2937)),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Icon(
+                    status.milOn
+                        ? Icons.warning_amber_rounded
+                        : Icons.check_circle_outline,
+                    color: status.milOn
+                        ? const Color(0xFFF87171)
+                        : const Color(0xFF34D399),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      status.milOn
+                          ? 'Lampu Check Engine (MIL): MENYALA (${status.dtcCount} DTC)'
+                          : 'Lampu Check Engine (MIL): MATI',
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w600,
+                        fontSize: 13.5,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'Tipe Pengapian: ${status.isDiesel ? 'Diesel (Compression)' : 'Bensin (Spark)'} • Monitor Selesai: ${status.completedCount}/${status.supportedCount}',
+                style: const TextStyle(fontSize: 12, color: Color(0xFF94A3B8)),
+              ),
+              const Divider(height: 20, color: Color(0xFF1E293B)),
+              ...status.monitors.map((m) {
+                final color = !m.supported
+                    ? const Color(0xFF64748B)
+                    : (m.completed
+                        ? const Color(0xFF34D399)
+                        : const Color(0xFFFBBF24));
+                return Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 5),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          m.name,
+                          style: const TextStyle(fontSize: 13),
+                        ),
+                      ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: color.withValues(alpha: 0.14),
+                          borderRadius: BorderRadius.circular(5),
+                          border: Border.all(color: color.withValues(alpha: 0.5)),
+                        ),
+                        child: Text(
+                          m.statusLabelId,
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w600,
+                            color: color,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              }),
+            ],
+          ),
+        ),
+      ],
     );
   }
 
@@ -225,9 +534,9 @@ class DtcDiagnosticsPage extends ConsumerWidget {
             ],
           ),
           content: const Text(
-            'Tindakan ini akan mereset lampu indikator Check Engine dan menghapus data adaptasi sementara ECU.\n\n'
+            'Tindakan ini akan mereset lampu indikator Check Engine serta membersihkan Stored/Pending DTC dan Freeze Frame.\n\n'
             '• Pastikan kunci kontak pada posisi ON dan MESIN MATI.\n'
-            '• Penghapusan kode error idealnya hanya dilakukan setelah penyebab kerusakan diperbaiki.',
+            '• Lakukan hanya setelah penyebab kerusakan diperbaiki.',
             style: TextStyle(height: 1.4),
           ),
           actions: [
@@ -264,9 +573,13 @@ class DtcDiagnosticsPage extends ConsumerWidget {
 }
 
 class _DtcDetailCard extends StatelessWidget {
-  const _DtcDetailCard({required this.entry});
+  const _DtcDetailCard({
+    required this.entry,
+    required this.modeTag,
+  });
 
   final DtcEntry entry;
+  final String modeTag;
 
   @override
   Widget build(BuildContext context) {
@@ -288,7 +601,10 @@ class _DtcDetailCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               Container(
                 padding:
@@ -307,7 +623,21 @@ class _DtcDetailCard extends StatelessWidget {
                   ),
                 ),
               ),
-              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF1E293B),
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: Text(
+                  modeTag,
+                  style: const TextStyle(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w600,
+                    color: Color(0xFFCBD5E1),
+                  ),
+                ),
+              ),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                 decoration: BoxDecoration(
@@ -323,11 +653,6 @@ class _DtcDetailCard extends StatelessWidget {
                     color: badgeText,
                   ),
                 ),
-              ),
-              const Spacer(),
-              Text(
-                entry.isFromDictionary ? 'Kamus Lokal' : 'Umum SAE',
-                style: const TextStyle(fontSize: 11, color: Color(0xFF64748B)),
               ),
             ],
           ),
@@ -450,7 +775,8 @@ class _DtcDictionarySheetState extends State<_DtcDictionarySheet> {
                 controller: _searchController,
                 onChanged: _runSearch,
                 decoration: const InputDecoration(
-                  hintText: 'Cari kode (mis. P0133) atau kata kunci (mis. oksigen)...',
+                  hintText:
+                      'Cari kode (mis. P0133) atau kata kunci (mis. oksigen)...',
                   prefixIcon: Icon(Icons.search),
                   isDense: true,
                   border: OutlineInputBorder(),
@@ -472,8 +798,10 @@ class _DtcDictionarySheetState extends State<_DtcDictionarySheet> {
                             itemCount: _results.length,
                             separatorBuilder: (_, __) =>
                                 const SizedBox(height: 8),
-                            itemBuilder: (_, index) =>
-                                _DtcDetailCard(entry: _results[index]),
+                            itemBuilder: (_, index) => _DtcDetailCard(
+                              entry: _results[index],
+                              modeTag: 'KAMUS',
+                            ),
                           ),
               ),
             ],

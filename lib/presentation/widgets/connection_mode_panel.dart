@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
 
+import '../../core/constants/obd_constants.dart';
 import '../../domain/models/obd_connection_config.dart';
 import '../../domain/models/obd_connection_state.dart';
 import '../../domain/models/obd_device.dart';
 
-/// Panel konfigurasi koneksi Wi-Fi (TCP Socket) dan Bluetooth Classic (SPP).
+/// Panel konfigurasi koneksi Wi-Fi (TCP Socket), Bluetooth Classic (SPP), dan Mode Demo.
 class ConnectionModePanel extends StatefulWidget {
   const ConnectionModePanel({
     super.key,
@@ -15,6 +16,8 @@ class ConnectionModePanel extends StatefulWidget {
     required this.bluetoothDevices,
     required this.selectedDevice,
     required this.isScanningBluetooth,
+    this.selectedProtocolCode = '0',
+    this.onProtocolChanged,
     required this.onModeChanged,
     required this.onWifiConfigChanged,
     required this.onSelectBluetoothDevice,
@@ -31,7 +34,9 @@ class ConnectionModePanel extends StatefulWidget {
   final List<ObdDevice> bluetoothDevices;
   final ObdDevice? selectedDevice;
   final bool isScanningBluetooth;
+  final String selectedProtocolCode;
 
+  final ValueChanged<String>? onProtocolChanged;
   final ValueChanged<ObdTransportMode> onModeChanged;
   final void Function(String host, int port) onWifiConfigChanged;
   final ValueChanged<ObdDevice> onSelectBluetoothDevice;
@@ -117,6 +122,11 @@ class _ConnectionModePanelState extends State<ConnectionModePanel> {
             ObdTransportMode.bluetooth => _buildBluetoothFields(isLocked),
             ObdTransportMode.demo => _buildDemoInfo(),
           },
+          if (widget.mode != ObdTransportMode.demo &&
+              widget.onProtocolChanged != null) ...[
+            const SizedBox(height: 10),
+            _buildProtocolPresets(),
+          ],
           const SizedBox(height: 12),
           SizedBox(
             height: 44,
@@ -162,6 +172,41 @@ class _ConnectionModePanelState extends State<ConnectionModePanel> {
           ),
         ],
       ),
+    );
+  }
+
+  Widget _buildProtocolPresets() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text(
+          'Preset Protokol ECU (untuk Mobil Jepang Lama / CAN):',
+          style: TextStyle(fontSize: 11, color: Color(0xFF94A3B8)),
+        ),
+        const SizedBox(height: 6),
+        SizedBox(
+          height: 32,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            itemCount: ObdConstants.supportedProtocols.length,
+            separatorBuilder: (_, __) => const SizedBox(width: 6),
+            itemBuilder: (_, index) {
+              final option = ObdConstants.supportedProtocols[index];
+              final selected = option.code == widget.selectedProtocolCode;
+              return ChoiceChip(
+                label: Text(
+                  option.shortLabel,
+                  style: const TextStyle(fontSize: 11),
+                ),
+                selected: selected,
+                visualDensity: VisualDensity.compact,
+                padding: EdgeInsets.zero,
+                onSelected: (_) => widget.onProtocolChanged?.call(option.code),
+              );
+            },
+          ),
+        ),
+      ],
     );
   }
 

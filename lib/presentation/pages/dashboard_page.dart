@@ -2,15 +2,17 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../domain/models/obd_connection_state.dart';
+import '../../domain/models/obd_sensor_snapshot.dart';
 import '../providers/dashboard_provider.dart';
 import '../providers/logging_provider.dart';
 import '../providers/obd_providers.dart';
 import '../widgets/connection_status_banner.dart';
+import '../widgets/live_sensor_chart.dart';
 import '../widgets/rpm_gauge_widget.dart';
 import '../widgets/sensor_metric_card.dart';
 
-/// Halaman Live Sensor Dashboard (Mode 01 + ATRV) dengan polling sekuensial 3-5 Hz.
-class DashboardPage extends ConsumerWidget {
+/// Halaman Live Sensor Dashboard Pro (Mode 01 dasar + 7 PID mekanik + Grafik Live).
+class DashboardPage extends ConsumerStatefulWidget {
   const DashboardPage({
     super.key,
     required this.onGoToConnectionTab,
@@ -19,7 +21,14 @@ class DashboardPage extends ConsumerWidget {
   final VoidCallback onGoToConnectionTab;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<DashboardPage> createState() => _DashboardPageState();
+}
+
+class _DashboardPageState extends ConsumerState<DashboardPage> {
+  bool _showLiveGraph = true;
+
+  @override
+  Widget build(BuildContext context) {
     final terminalState = ref.watch(obdTerminalProvider);
     final terminalNotifier = ref.read(obdTerminalProvider.notifier);
     final dashState = ref.watch(dashboardProvider);
@@ -32,8 +41,16 @@ class DashboardPage extends ConsumerWidget {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Live Dashboard'),
+        title: const Text('Live Dashboard Pro'),
         actions: [
+          IconButton(
+            tooltip: _showLiveGraph ? 'Sembunyikan Grafik' : 'Tampilkan Grafik',
+            onPressed: () => setState(() => _showLiveGraph = !_showLiveGraph),
+            icon: Icon(
+              _showLiveGraph ? Icons.show_chart : Icons.stacked_line_chart,
+              color: _showLiveGraph ? const Color(0xFF38BDF8) : null,
+            ),
+          ),
           if (dashState.isPolling)
             Padding(
               padding: const EdgeInsets.only(right: 12),
@@ -94,7 +111,7 @@ class DashboardPage extends ConsumerWidget {
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        'Terdeteksi adaptor ${terminalState.adapterVersion ?? 'ELM327 v2.1'}. Dongle v2.1 kloning sering mengalami NO DATA atau macet. Gunakan ELM327 v1.5 (chip PIC18F25K80) untuk hasil terbaik.',
+                        'Terdeteksi adaptor ${terminalState.adapterVersion ?? 'ELM327 v2.1'}. Dongle v2.1 kloning sering mengalami NO DATA atau macet. Gunakan ELM327 v1.5 (chip PIC18F25K80).',
                         style: const TextStyle(
                           fontSize: 12,
                           color: Color(0xFFFDE68A),
@@ -115,7 +132,7 @@ class DashboardPage extends ConsumerWidget {
                     child: FilledButton.icon(
                       onPressed: isReady
                           ? dashNotifier.togglePolling
-                          : onGoToConnectionTab,
+                          : widget.onGoToConnectionTab,
                       icon: Icon(
                         !isReady
                             ? Icons.cable
@@ -172,6 +189,10 @@ class DashboardPage extends ConsumerWidget {
             ),
             const SizedBox(height: 14),
             RpmGaugeWidget(rpm: snapshot?.rpm),
+            if (_showLiveGraph) ...[
+              const SizedBox(height: 12),
+              LiveSensorChart(history: dashState.history),
+            ],
             const SizedBox(height: 12),
             GridView.count(
               crossAxisCount: 2,
@@ -222,6 +243,29 @@ class DashboardPage extends ConsumerWidget {
             ),
             const SizedBox(height: 10),
             _buildBatteryCard(snapshot?.batteryVoltage),
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                const Expanded(
+                  child: Text(
+                    'Parameter Mekanik Pro',
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: Color(0xFFE2E8F0),
+                    ),
+                  ),
+                ),
+                Switch.adaptive(
+                  value: dashState.includeMechanicPids,
+                  onChanged: dashNotifier.setIncludeMechanicPids,
+                ),
+              ],
+            ),
+            if (dashState.includeMechanicPids) ...[
+              const SizedBox(height: 6),
+              _buildMechanicGrid(snapshot),
+            ],
             if (terminalState.connectionState ==
                     ObdConnectionState.initialized &&
                 terminalState.activeProtocolDescription != null) ...[
@@ -238,6 +282,94 @@ class DashboardPage extends ConsumerWidget {
           ],
         ),
       ),
+    );
+  }
+
+  Widget _buildMechanicGrid(ObdSensorSnapshot? s) {
+    return GridView.count(
+      crossAxisCount: 2,
+      crossAxisSpacing: 10,
+      mainAxisSpacing: 10,
+      childAspectRatio: 1.4,
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      children: [
+        _buildFuelTrimCard('STFT Bank 1', s?.stftPercent, 'PID 0106'),
+        _buildFuelTrimCard('LTFT Bank 1', s?.ltftPercent, 'PID 0107'),
+        SensorMetricCard(
+          title: 'Tekanan Intake (MAP)',
+          valueText: s?.mapKpa?.toString() ?? '--',
+          unit: 'kPa',
+          icon: Icons.compress,
+          accentColor: const Color(0xFF60A5FA),
+          statusNote: 'PID 010B',
+        ),
+        SensorMetricCard(
+          title: 'Timing Advance',
+          valueText: s?.timingAdvanceDeg != null
+              ? s!.timingAdvanceDeg!.toStringAsFixed(1)
+              : '--',
+          unit: '°',
+          icon: Icons.bolt,
+          accentColor: const Color(0xFFC084FC),
+          statusNote: 'PID 010E (BTDC)',
+        ),
+        SensorMetricCard(
+          title: 'Suhu Udara (IAT)',
+          valueText: s?.intakeAirTempC?.toString() ?? '--',
+          unit: '°C',
+          icon: Icons.air,
+          accentColor: const Color(0xFFFB7185),
+          statusNote: 'PID 010F',
+        ),
+        SensorMetricCard(
+          title: 'Aliran Udara (MAF)',
+          valueText: s?.mafGramsPerSec != null
+              ? s!.mafGramsPerSec!.toStringAsFixed(2)
+              : '--',
+          unit: 'g/s',
+          icon: Icons.wind_power,
+          accentColor: const Color(0xFF4ADE80),
+          statusNote: 'PID 0110',
+        ),
+        SensorMetricCard(
+          title: 'Sensor O2 B1S1',
+          valueText: s?.o2VoltageB1S1 != null
+              ? s!.o2VoltageB1S1!.toStringAsFixed(2)
+              : '--',
+          unit: 'V',
+          icon: Icons.sensors,
+          accentColor: const Color(0xFFF43F5E),
+          statusNote: s?.o2VoltageB1S1 != null
+              ? (s!.o2VoltageB1S1! >= 0.45 ? 'Campuran Kaya' : 'Campuran Kurus')
+              : 'PID 0114',
+        ),
+      ],
+    );
+  }
+
+  Widget _buildFuelTrimCard(String title, double? pct, String pidNote) {
+    Color color = const Color(0xFFFBBF24);
+    String note = pidNote;
+    if (pct != null) {
+      if (pct.abs() > 10.0) {
+        color = const Color(0xFFF87171);
+        note = pct > 0 ? 'Koreksi boros (>+10%)' : 'Koreksi irit (<-10%)';
+      } else {
+        color = const Color(0xFF34D399);
+        note = 'Koreksi trim normal';
+      }
+    }
+
+    return SensorMetricCard(
+      title: title,
+      valueText: pct != null
+          ? '${pct >= 0 ? '+' : ''}${pct.toStringAsFixed(1)}'
+          : '--',
+      unit: '%',
+      icon: Icons.local_gas_station,
+      accentColor: color,
+      statusNote: note,
     );
   }
 

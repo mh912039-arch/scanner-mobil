@@ -6,6 +6,7 @@ import '../providers/obd_providers.dart';
 import '../widgets/connection_mode_panel.dart';
 import '../widgets/connection_status_banner.dart';
 import '../widgets/terminal_console_view.dart';
+import '../widgets/workshop_report_sheet.dart';
 
 /// Halaman Koneksi, Diagnostik Adaptor (`ATI` / `ATSP`), dan Debug Terminal.
 class DebugTerminalPage extends ConsumerStatefulWidget {
@@ -38,8 +39,13 @@ class _DebugTerminalPageState extends ConsumerState<DebugTerminalPage> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Koneksi & Debug Terminal'),
+        title: const Text('Koneksi & Terminal'),
         actions: [
+          IconButton(
+            tooltip: 'Profil Bengkel',
+            onPressed: () => showWorkshopProfileDialog(context, ref),
+            icon: const Icon(Icons.storefront_outlined),
+          ),
           IconButton(
             tooltip: 'Pengaturan Protokol ECU',
             onPressed: () => _openProtocolDialog(context, state, notifier),
@@ -79,6 +85,8 @@ class _DebugTerminalPageState extends ConsumerState<DebugTerminalPage> {
                 bluetoothDevices: state.bluetoothDevices,
                 selectedDevice: state.selectedDevice,
                 isScanningBluetooth: state.isScanningBluetooth,
+                selectedProtocolCode: state.selectedProtocolCode,
+                onProtocolChanged: notifier.applyProtocol,
                 onModeChanged: notifier.setMode,
                 onWifiConfigChanged: (host, port) =>
                     notifier.updateWifiConfig(host: host, port: port),
@@ -209,17 +217,21 @@ class _DebugTerminalPageState extends ConsumerState<DebugTerminalPage> {
               itemBuilder: (_, index) {
                 final option = ObdConstants.supportedProtocols[index];
                 final selected = option.code == state.selectedProtocolCode;
-                return RadioListTile<String>(
+                return ListTile(
                   dense: true,
-                  value: option.code,
-                  groupValue: state.selectedProtocolCode,
+                  leading: Icon(
+                    selected
+                        ? Icons.radio_button_checked
+                        : Icons.radio_button_unchecked,
+                    color: selected
+                        ? const Color(0xFF38BDF8)
+                        : const Color(0xFF64748B),
+                  ),
                   title: Text(option.label),
                   selected: selected,
-                  onChanged: (value) {
-                    if (value != null) {
-                      notifier.applyProtocol(value);
-                      Navigator.of(dialogContext).pop();
-                    }
+                  onTap: () {
+                    notifier.applyProtocol(option.code);
+                    Navigator.of(dialogContext).pop();
                   },
                 );
               },
