@@ -7,6 +7,8 @@ import 'package:scanner_mobil/presentation/providers/obd_providers.dart';
 import 'package:scanner_mobil/presentation/providers/tb_relearn_provider.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   group('TbPreCheckResult & TbRelearnCatalog', () {
     test(
         'mengevaluasi syarat suhu coolant >= 70C, aki >= 12.2V, throttle idle, & DTC',

@@ -17,12 +17,15 @@ class BluetoothObdTransport extends BaseObdTransport {
   BluetoothObdTransport({
     FlutterBluetoothSerial? bluetooth,
     BluetoothPermissionService? permissionService,
-  })  : _bluetooth = bluetooth ?? FlutterBluetoothSerial.instance,
+  })  : _bluetoothOverride = bluetooth,
         _permissionService =
             permissionService ?? const BluetoothPermissionService();
 
-  final FlutterBluetoothSerial _bluetooth;
+  final FlutterBluetoothSerial? _bluetoothOverride;
   final BluetoothPermissionService _permissionService;
+
+  FlutterBluetoothSerial get _bluetooth =>
+      _bluetoothOverride ?? FlutterBluetoothSerial.instance;
 
   BluetoothConnection? _connection;
   StreamSubscription<Uint8List>? _inputSub;
